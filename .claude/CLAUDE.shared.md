@@ -71,5 +71,7 @@ Google Drive / Sheets / Docs / Gmail / Calendar / Slides 等のGoogle Workspace�
 
 **判断ルール**: master セッションで具体的なコード変更を要求されたときは、直接編集を始める前に **「タスクに切り出すか」を必ず確認する**。「delegate して」「worktree で作業して」等の言い回しが出たらこの体制が前提。
 
+コーディネーターは実装担当への指示 (テストの回し方・merge の可否など) を、その repo の心得 (セッションの頭に渡される ~/notebook/repos/<owner>__<repo>.md) と食い違わないように書く。食い違うときは心得が優先。
+
 ## セッション開始時
 公式チュートリアルやベストプラクティスを一つ紹介して。
