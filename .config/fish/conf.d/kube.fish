@@ -5,7 +5,13 @@
 # and wrappers that pin KUBECONFIG to it:
 #
 #   kc <ctx> <cmd> [args...]     # generic: kc pay-prod helm ls / kc pay-prod watch kubectl get pods
-#   <ctx>-kubectl / <ctx>-k9s / <ctx>-flux   # e.g. pay-prod-kubectl get nodes
+#   <ctx>-kubectl                # read-only commands only (get, describe, logs, ...), see
+#                                # .local/bin/kubectl-ro, so agents may run it without asking
+#   <ctx>-kubectl-write          # plain kubectl, for writes
+#   <ctx>-k9s / <ctx>-flux       # e.g. pay-prod-k9s
+#
+# `kc <ctx> kubectl` is read-only too and `kc <ctx> kubectl-write` is plain kubectl. Any other
+# command (helm, `watch kubectl ...`) runs as is.
 #
 # The <ctx>-<cmd> wrappers are real executables in $KUBE_CTX_DIR/bin (not fish
 # functions) so they also work from `watch`, `xargs`, tmux, bash, and anything
@@ -46,8 +52,20 @@ function kc --description "run a command pinned to one kube context: kc <ctx> <c
     if test -f $KUBE_CTX_DIR/$ctx.env
         set -a envs (string match -rv '^\s*(#|$)' <$KUBE_CTX_DIR/$ctx.env)
     end
-    env $envs $argv[2..]
+    set -l cmd $argv[2..]
+    switch $cmd[1]
+        case kubectl
+            set -l ro (command -s kubectl-ro)
+            or begin
+                echo "kc: kubectl-ro not on PATH (run install.sh); use kubectl-write for plain kubectl" >&2
+                return 1
+            end
+            set cmd[1] $ro
+        case kubectl-write
+            set cmd[1] kubectl
+    end
+    env $envs $cmd
 end
 
 complete -c kc -f -n __fish_is_first_arg -a '(__kube_ctx_names)'
-complete -c kc -n '__fish_is_nth_token 2' -a "$KUBE_CTX_CMDS"
+complete -c kc -n '__fish_is_nth_token 2' -a "$KUBE_CTX_CMDS kubectl-write"
