@@ -38,6 +38,18 @@ jobs:
         run: |
           brew install bash
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      # tests/kube-ctx-sync_test.sh runs the fish functions (it skips itself without fish).
+      - name: Install fish (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fish
+      - name: Install fish (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install fish
       - run: bash --version | head -1
       - name: Run shell tests
         run: |
@@ -65,3 +77,5 @@ jobs:
           bash --version | head -1
           bash .claude/skills/herdr-task/tests/watch-tick.test.sh
           bash .claude/skills/herdr-task/tests/actions-lint.test.sh
+          # kubectl-ro is started through /usr/bin/env bash, which is 3.2 where ~/.local/bin and mise are not on PATH.
+          bash tests/kubectl-ro_test.sh
