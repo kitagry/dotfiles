@@ -243,6 +243,7 @@ repo の tab の Claude は、コーディネーターに起動・指示させ�
 - 節目 (tab の PR が merge された、全 tab が終わった、人間の判断が要る、詰まった) では task-report.sh で master に報告して (master の受信箱に入り、master の定期チェックで人間に伝わる)。各 tab の Claude にも、同じ節目で task-report.sh であなたに報告するよう指示に含めて。
 - スコープ外の問題を見つけたら別 issue にして。
 - 気づいたことは herdr-task スキルの note.sh で 1 行書き留めて (選ばずに。memory には書かない)。各 tab の Claude への指示にも同じ 1 行を含めて。
+- PR の CI は workflow run 単位で待たず、herdr-task スキルの wait-pr-checks.sh <owner/repo#N> で job ごとに待って (gh run watch は使わない。Environment Approval 待ちの job があると run が終わらないため)。10 分を超えそうな待ちは watch.d のチェックスクリプトに任せる。各 tab の Claude への指示にも同じ 1 行を含めて。
 ```
 
 #### 各 repo の実装担当への指示
@@ -255,6 +256,9 @@ repo 単体で完結する形にする:
 4. **報告** — 「PR を作った、merge された、レビューで人間の判断が要る、詰まった、のどれかになったら herdr-task スキルの task-report.sh でコーディネーターに報告して。報告や返答では PR / issue を必ず [repo#N](https://github.com/<owner>/<repo>/pull/N) (issue は /issues/N) のフル URL のリンクで書いて。PR #N・repo#N・素の #N だけで書かない」(board と ACTIONS の pane で項目番号と紛れずにクリックできるように。素の `#N` は表示側でリンクにしない)
 5. **スコープ外** — 「スコープ外の問題を見つけたら別 issue にして」
 6. **書き留め** — 「気づいたことは herdr-task スキルの note.sh で 1 行書き留めて (選ばずに。memory には書かない)」
+7. **CI の待ち方** — 「PR の CI は workflow run 単位で待たず、herdr-task スキルの wait-pr-checks.sh <owner/repo#N> で job ごとに待って。gh run watch は使わない」
+
+`wait-pr-checks.sh <owner/repo#N> [--timeout <分>]` (既定 30 分) は PR の head commit の check run だけを見る。Environment Approval 待ち (status WAITING)・skipped・neutral の job は待たない。branch protection の required checks があればそれだけを数える。push 直後は速い job だけ先に終わることがあるので、成功は 2 回続けて同じ結果を見てから出す (1 周期ぶん遅れる)。終わり方は exit 0 全部成功 / 1 どれかが failure・cancelled・timed_out (job 名と URL を出す) / 2 引数の誤り / 3 時間切れ (まだ動いている job 名を出す) / 4 PR が merge されずに close された。待っている間に head が変わったら `head changed: <旧> -> <新>` と出して新しい head で待ち直す (exit code は分けない。呼び出し側が知りたいのは新しい head の結果なので)。GitHub への問い合わせは周期ごとに GraphQL 1 回で、レート制限の残りが少なければ reset まで待つ。
 
 ### 5. 完了報告
 
