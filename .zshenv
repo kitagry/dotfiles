@@ -117,3 +117,8 @@ mkcd() {
 }
 
 [ -f "$HOME/.zshenv.local" ] && source "$HOME/.zshenv.local"
+
+# Supply-chain hardening (HCSEC-2026-64): keep `terraform init` (also the implicit one in
+# plan/apply/validate) from rewriting .terraform.lock.hcl or fetching unlocked providers.
+# To update locks on purpose: TF_CLI_ARGS_init= terraform init -upgrade
+export TF_CLI_ARGS_init="-lockfile=readonly"

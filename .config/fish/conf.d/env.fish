@@ -34,3 +34,9 @@ set -gx HERDR_BIN_PATH $HOME/.local/share/mise/shims/herdr
 if test -f $HOME/.cargo/env.fish
     source $HOME/.cargo/env.fish
 end
+
+# Supply-chain hardening (HCSEC-2026-64): never let `terraform init` (including the init that
+# plan/apply/validate run implicitly) rewrite .terraform.lock.hcl or fetch a provider version/hash
+# that is not already locked. To update locks on purpose, run:
+#   TF_CLI_ARGS_init= terraform init -upgrade
+set -gx TF_CLI_ARGS_init -lockfile=readonly
