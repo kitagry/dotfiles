@@ -14,6 +14,9 @@ done
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 T=$(mktemp -d "${TMPDIR:-/tmp}/setup-git-signing-test.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
+# The relative-key case compares against $PWD, which cd normalizes: macOS TMPDIR ends in "/", so
+# T would keep a "//" that $PWD does not have.
+T=$(cd "$T" && pwd -P) || exit 1
 pass=0 fail=0
 
 ok() {
