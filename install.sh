@@ -66,6 +66,8 @@ if git -C "${DOT_DIRECTORY}" rev-parse --git-dir > /dev/null 2>&1; then
   git -C "${DOT_DIRECTORY}" config core.hooksPath .githooks
 fi
 
+bash "${DOT_DIRECTORY}/setup_git_signing.sh"
+
 if type "fish" > /dev/null 2>&1; then
   fish -c '
     if not functions -q fisher

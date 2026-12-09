@@ -32,7 +32,7 @@ FAKE
 
   # A repo with a linked worktree named after the label.
   git init -q "$tmp/repo"
-  git -C "$tmp/repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  git -C "$tmp/repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m init
   git -C "$tmp/repo" worktree add -q -b ex "$HERDR_TASKS_ROOT/t1/example-123"
   git -C "$tmp/repo" worktree add -q -b pl "$HERDR_TASKS_ROOT/t1/plain"
   printf '# t1\n\n## Repos\n- `example#123`: x\n\n## Done\n' > "$HERDR_TASKS_ROOT/t1/TASK.md"
