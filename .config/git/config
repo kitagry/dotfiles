@@ -14,6 +14,8 @@
 	useForceIfIncludes = true
 [commit]
 	verbose = true
+[gpg]
+	format = ssh
 [credential "https://github.com"]
 	helper =
 	helper = !gh auth git-credential
@@ -46,3 +48,7 @@
 	showPatch = true
 [wt]
 	basedir = "../{gitroot}-wt"
+# Machine-local settings, written by setup_git_signing.sh (user.signingkey, commit.gpgsign, gpg.ssh.allowedSignersFile).
+# Kept last so it can override the above; git ignores it when the file does not exist.
+[include]
+	path = ~/.config/git/config.local
