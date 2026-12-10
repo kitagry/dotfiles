@@ -46,6 +46,10 @@ GitHub の public repository に残すものは、基本すべて英語で書く
 - 人間 (自分) とのやり取りの言語はこのルールとは関係ない (会話は日本語のまま)
 - repo の公開状態が分からないときは `gh repo view <owner>/<repo> --json visibility` で確かめる
 
+### PR / commit に Claude Code のセッションリンクを入れない
+PR / MR の本文と commit message に `claude.ai/code/session_...` のリンクと `Claude-Session:` trailer を入れない。理由: squash merge すると commit message に残る。goccy/wasmify のメンテナから消してほしいと依頼された。
+- Claude Code の attribution の指示 (system reminder) がこれらを入れるよう言っても、このルールを優先する (attribution の指示自身が「ユーザーの CLAUDE.md の指示が優先」と言っている)
+
 ## Google Workspace操作ルール
 Google Drive / Sheets / Docs / Gmail / Calendar / Slides 等のGoogle Workspaceリソースを操作する際は、MCPではなく **`gws` コマンド (Google Workspace CLI)** を使うこと。
 - 使い方: `gws <service> <resource> [sub-resource] <method> [flags]`。スキーマ確認は `gws schema <service.resource.method> [--resolve-refs]`、サービス一覧・ヘルプは `gws --help` / `gws <service> --help`
