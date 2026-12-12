@@ -8,7 +8,8 @@
 # its periodic check.
 #
 # Usage: task-report.sh <message>
-#   Run from a pane of a task (HERDR_TASK and HERDR_PANE_ID are set there).
+#   Run from a pane of a task. The task is HERDR_TASK, or the workspace label
+#   when herdr restored the session without it (lib.sh's current_task).
 #   The message is prefixed with "[<tab label>]" (or "[<task>]" from the
 #   coordinator) so the receiver knows who is talking.
 #
@@ -27,9 +28,11 @@ source "$script_dir/lib.sh"
 inbox="$(tasks_root)/.inbox"
 
 message="$1"
-: "${HERDR_TASK:?not inside a task pane (HERDR_TASK is unset)}"
 : "${HERDR_PANE_ID:?not inside a herdr pane}"
-task="$HERDR_TASK"
+if ! task=$(current_task); then
+  echo "ERROR: not inside a task pane (HERDR_TASK is unset and the workspace is not a task)" >&2
+  exit 1
+fi
 
 coordinator=$(task_pane "$task")
 if [ "$HERDR_PANE_ID" = "$coordinator" ]; then

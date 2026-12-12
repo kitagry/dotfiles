@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Tests for finding the current task when herdr restored the session and the
+# panes lost HERDR_TASK / HERDR_TASK_DIR: task-env.sh, and task-report.sh
+# reaching the coordinator. A fake `herdr` on PATH has workspace w1 "t1" (tab
+# "task" with the coordinator pane w1:p1, tab "dotfiles" with pane w1:p3),
+# w2 "master" and w3 "Bad Label". HERDR_TASKS_ROOT is a scratch dir, so the
+# real ~/tasks/.inbox and panes are never touched.
+# Run: bash tests/current-task.test.sh
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+scripts="$here/../scripts"
+fails=0
+
+tmps=()
+trap 'rm -rf "${tmps[@]}"' EXIT
+
+setup() {
+  tmp=$(mktemp -d)
+  tmps+=("$tmp")
+  export HERDR_TASKS_ROOT="$tmp/tasks" FAKE_HERDR_LOG="$tmp/herdr.log"
+  unset HERDR_TASK HERDR_TASK_DIR HERDR_WORKSPACE_ID HERDR_PANE_ID FAKE_HERDR_FAIL
+  : > "$FAKE_HERDR_LOG"
+  mkdir -p "$tmp/bin" "$HERDR_TASKS_ROOT/t1" "$HERDR_TASKS_ROOT/Bad Label"
+  cat > "$tmp/bin/herdr" <<'FAKE'
+#!/usr/bin/env bash
+[ -n "${FAKE_HERDR_FAIL:-}" ] && { echo "fake herdr: no server" >&2; exit 1; }
+case "$1 $2" in
+  "workspace list") echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"t1"},{"workspace_id":"w2","label":"master"},{"workspace_id":"w3","label":"Bad Label"}]}}' ;;
+  "tab list") echo '{"result":{"tabs":[{"tab_id":"w1:t1","label":"task"},{"tab_id":"w1:t2","label":"dotfiles"}]}}' ;;
+  "pane list") echo '{"result":{"panes":[{"pane_id":"w1:p1","tab_id":"w1:t1","label":"","agent":"claude"},{"pane_id":"w1:p3","tab_id":"w1:t2","label":""}]}}' ;;
+  "agent list") echo '{"result":{"agents":[{"pane_id":"w1:p1","agent_status":"working"}]}}' ;;
+  "agent prompt") printf '%s\n' "$*" >> "$FAKE_HERDR_LOG" ;;
+  *) echo "fake herdr: unexpected $*" >&2; exit 1 ;;
+esac
+FAKE
+  chmod +x "$tmp/bin/herdr"
+  export PATH="$tmp/bin:$PATH"
+}
+
+check() { # <name> <condition exit code>
+  if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi
+}
+
+# Runs task-env.sh; sets $code, $out and $err.
+task_env() {
+  out=$(bash "$scripts/task-env.sh" 2> "$tmp/stderr")
+  code=$?
+  err=$(cat "$tmp/stderr")
+}
+
+# 1. HERDR_TASK is set: used as is, with its HERDR_TASK_DIR; herdr is not asked.
+setup
+export FAKE_HERDR_FAIL=1 HERDR_TASK=t1 HERDR_TASK_DIR=/somewhere/t1
+task_env
+check "set: exit 0" $code
+[ "$out" = "$(printf 'HERDR_TASK=t1\nHERDR_TASK_DIR=/somewhere/t1')" ]; check "set: kept as is" $?
+export HERDR_TASK_DIR=
+task_env
+[ "$out" = "$(printf 'HERDR_TASK=t1\nHERDR_TASK_DIR=%s/t1' "$HERDR_TASKS_ROOT")" ]; check "set without dir: dir from the tasks root" $?
+
+# 2. HERDR_TASK lost: the workspace label names the task when its dir exists.
+setup
+export HERDR_WORKSPACE_ID=w1
+task_env
+check "lost: exit 0" $code
+[ "$out" = "$(printf 'HERDR_TASK=t1\nHERDR_TASK_DIR=%s/t1' "$HERDR_TASKS_ROOT")" ]; check "lost: from the workspace label" $?
+export HERDR_TASK_DIR=/somewhere/other
+task_env
+[ "$out" = "$(printf 'HERDR_TASK=t1\nHERDR_TASK_DIR=%s/t1' "$HERDR_TASKS_ROOT")" ]; check "lost with a leftover dir: dir follows the label" $?
+
+# 3. Not a task: no output, exit 1, nothing on stderr (fish runs it at start-up).
+for ws in w2 w3 w9; do
+  setup
+  export HERDR_WORKSPACE_ID=$ws
+  task_env
+  [ "$code" -eq 1 ] && [ -z "$out$err" ]; check "no task ($ws): exit 1, silent" $?
+done
+setup
+task_env
+[ "$code" -eq 1 ] && [ -z "$out$err" ]; check "outside herdr: exit 1, silent" $?
+setup
+export HERDR_WORKSPACE_ID=w1 FAKE_HERDR_FAIL=1
+task_env
+[ "$code" -eq 1 ] && [ -z "$out$err" ]; check "herdr fails: exit 1, silent" $?
+
+# 4. task-report.sh with HERDR_TASK lost still reaches the coordinator.
+setup
+HERDR_WORKSPACE_ID=w1 HERDR_PANE_ID=w1:p3 bash "$scripts/task-report.sh" "hello" > /dev/null 2>&1
+check "report, lost: exit 0" $?
+grep -qx 'agent prompt w1:p1 \[dotfiles\] hello' "$FAKE_HERDR_LOG"; check "report, lost: sent to the coordinator" $?
+
+# 5. task-report.sh outside a task: an error, nothing sent.
+setup
+err=$(HERDR_WORKSPACE_ID=w2 HERDR_PANE_ID=w2:p1 bash "$scripts/task-report.sh" "hello" 2>&1 > /dev/null)
+[ $? -ne 0 ]; check "report, no task: fails" $?
+grep -q 'not inside a task pane' <<< "$err"; check "report, no task: says why" $?
+[ ! -s "$FAKE_HERDR_LOG" ] && [ ! -e "$HERDR_TASKS_ROOT/.inbox" ]; check "report, no task: nothing sent" $?
+
+exit "$fails"
