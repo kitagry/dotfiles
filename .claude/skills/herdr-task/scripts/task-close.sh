@@ -40,6 +40,23 @@ if ! "$script_dir/task-status.sh" "$task" >&2; then
   fi
 fi
 
+# Stamp a copy of TASK.md before anything is closed or removed: if htask fails
+# here, the task is left as it was instead of half-archived. The copy sits in
+# the tasks root, on the archive's filesystem, so moving it there is a rename.
+stamped=""
+if [ -f "$dir/TASK.md" ]; then
+  stamped=$(mktemp "$(tasks_root)/.close-$task.XXXXXX")
+  trap 'rm -f "$stamped"' EXIT
+  # -p: mktemp made the copy 0600; keep TASK.md's own mode in the archive.
+  cp -p "$dir/TASK.md" "$stamped"
+  # "closed:" goes after "created:", or right under the title for tasks
+  # made before "created:" existed.
+  if ! htask taskmd close "$stamped"; then
+    echo "ERROR: htask taskmd close failed; nothing closed or removed" >&2
+    exit 1
+  fi
+fi
+
 # Close the workspace first so no pane keeps a removed directory as its cwd.
 ws_id=$(find_task_workspace "$task")
 if [ -n "$ws_id" ]; then
@@ -63,11 +80,8 @@ if [ -e "$dest" ]; then
 fi
 mkdir -p "$dest"
 
-if [ -f "$dir/TASK.md" ]; then
-  # "closed:" goes after "created:", or right under the title for tasks
-  # made before "created:" existed.
-  cp "$dir/TASK.md" "$dest/TASK.md"
-  htask taskmd close "$dest/TASK.md"
+if [ -n "$stamped" ]; then
+  mv "$stamped" "$dest/TASK.md"
   rm "$dir/TASK.md"
 fi
 if [ -f "$dir/ACTIONS.md" ]; then

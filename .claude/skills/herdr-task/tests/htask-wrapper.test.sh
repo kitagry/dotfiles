@@ -18,6 +18,10 @@ trap 'rm -rf "${tmps[@]}"' EXIT
 # hold other tools too (a mise shims dir has jq, git, ...), so its other
 # executables are linked into a stand-in dir rather than the dir being dropped.
 real_htask=$(command -v htask || true)
+# A mise shim finds its tool through $HOME, which setup replaces, so link the binary itself.
+if [ -n "$real_htask" ] && [ "$(basename "$(readlink -f "$real_htask")")" = mise ]; then
+  real_htask=$(mise which htask)
+fi
 path_without_htask=""
 nohtask_root=$(mktemp -d)
 tmps+=("$nohtask_root")
@@ -137,6 +141,37 @@ bash "$scripts/task-close.sh" t1 --force > /dev/null 2>&1
 check "close: exit 0" $?
 archived=$(find "$HERDR_TASKS_ROOT/_archive" -name TASK.md)
 [ -n "$archived" ] && [ "$(sed -n 3p "$archived")" = "closed: $(date +%F)" ]; check "close: closed: under created:" $?
+[ "$(ls -l "$archived" | cut -c1-10)" = "$(ls -l "$tmp/TASK.md.orig" | cut -c1-10)" ]; check "close: archived TASK.md keeps its mode" $?
 [ ! -e "$HERDR_TASKS_ROOT/t1" ]; check "close: task dir removed" $?
+[ -z "$(find "$HERDR_TASKS_ROOT" -maxdepth 1 -name '.*' ! -name . ! -name .inbox)" ]; check "close: no temp file left" $?
+
+# 5. task-close when `htask taskmd close` fails: nothing is closed, removed, or archived,
+#    since a half-archived task can only be fixed by hand.
+setup
+fake_htask 0.5.0
+bash "$scripts/task-close.sh" t1 --force > /dev/null 2>&1
+[ $? -eq 1 ]; check "close fails: exit 1" $?
+! grep -q '^workspace close' "$FAKE_HERDR_LOG"; check "close fails: workspace kept" $?
+[ -e "$HERDR_TASKS_ROOT/t1/example-123/.git" ]; check "close fails: worktree kept" $?
+cmp -s "$tmp/TASK.md.orig" "$HERDR_TASKS_ROOT/t1/TASK.md"; check "close fails: TASK.md untouched" $?
+[ ! -e "$HERDR_TASKS_ROOT/_archive" ]; check "close fails: nothing archived" $?
+[ -z "$(find "$HERDR_TASKS_ROOT" -maxdepth 1 -name '.*' ! -name .)" ]; check "close fails: no temp file left" $?
+
+# 6. task-add-repo when `htask taskmd dir-name` fails: exit 1 with nothing created.
+#    Every label would otherwise look taken (its dir name is empty and "$dir/"
+#    exists), and the search for a free one would never end. The watchdog turns
+#    that hang into a failure; macOS has no `timeout`.
+setup
+fake_htask 0.5.0
+bash "$scripts/task-add-repo.sh" t1 "$tmp/repo" > /dev/null 2>&1 &
+pid=$!
+(sleep 20 && kill "$pid") > /dev/null 2>&1 &
+watchdog=$!
+wait "$pid"
+code=$?
+kill "$watchdog" 2> /dev/null
+[ "$code" -eq 1 ]; check "add-repo dir-name fails: exit 1" $?
+! grep -q '^tab create' "$FAKE_HERDR_LOG"; check "add-repo dir-name fails: no tab" $?
+cmp -s "$tmp/TASK.md.orig" "$HERDR_TASKS_ROOT/t1/TASK.md"; check "add-repo dir-name fails: TASK.md untouched" $?
 
 exit "$fails"

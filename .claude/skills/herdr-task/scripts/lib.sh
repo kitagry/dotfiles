@@ -196,8 +196,14 @@ resolve_task_line_label() {
 
 # Succeeds if <label> is already a tab of the task or its dir exists.
 label_taken() {
-  local dir="$1" ws_id="$2" label="$3"
-  [ -e "$dir/$(label_dir "$label")" ] && return 0
+  local dir="$1" ws_id="$2" label="$3" d
+  # Exits rather than returns: an empty dir name makes every label look taken
+  # ("$dir/" exists), so task-add-repo's search for a free one would never end.
+  if ! d=$(label_dir "$label") || [ -z "$d" ]; then
+    echo "ERROR: htask taskmd dir-name failed for label '$label'" >&2
+    exit 1
+  fi
+  [ -e "$dir/$d" ] && return 0
   herdr tab list --workspace "$ws_id" \
     | jq -e --arg l "$label" '.result.tabs | any(.label == $l)' > /dev/null
 }
