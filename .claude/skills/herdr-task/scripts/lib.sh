@@ -91,6 +91,31 @@ validate_task_name() {
   fi
 }
 
+# Prints the task the current pane belongs to. herdr-task gives a tab
+# HERDR_TASK through `herdr tab create --env`, but panes respawned when herdr
+# restores the session lose it (herdr's own HERDR_WORKSPACE_ID stays), so fall
+# back to the workspace label when <tasks_root>/<label> is a task dir. Fails
+# silently when the pane is not in a task: callers decide what that means.
+current_task() {
+  local label
+  if [ -n "${HERDR_TASK:-}" ]; then
+    printf '%s' "$HERDR_TASK"
+    return 0
+  fi
+  [ -n "${HERDR_WORKSPACE_ID:-}" ] || return 1
+  label=$(workspace_label "$HERDR_WORKSPACE_ID" 2> /dev/null)
+  validate_task_name "$label" 2> /dev/null || return 1
+  [ -d "$(task_dir "$label")" ] || return 1
+  printf '%s' "$label"
+}
+
+# Prints the label of workspace <workspace_id> (empty if not found).
+workspace_label() { # <workspace_id>
+  herdr workspace list \
+    | jq -r --arg w "$1" '.result.workspaces[] | select(.workspace_id == $w) | .label' \
+    | head -1
+}
+
 # Prints the label of the tab that holds <pane_id> (empty if not found).
 pane_tab_label() { # <workspace_id> <pane_id>
   local tab_id
