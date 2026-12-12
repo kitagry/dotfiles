@@ -20,7 +20,7 @@ setup() {
   tmp=$(mktemp -d)
   tmps+=("$tmp")
   export HERDR_TASK=t1 HERDR_TASK_DIR="$tmp/t1" WATCH_STATE_DIR="$tmp/t1/watch.state/common"
-  export FAKE_HTASK_VERSION=0.2.0
+  export FAKE_HTASK_VERSION=0.4.3
   unset FAKE_LINT_EXIT
   mkdir -p "$tmp/bin" "$WATCH_STATE_DIR"
   cat > "$tmp/bin/htask" <<'FAKE'
@@ -119,7 +119,7 @@ cmp -s "$tmp/before" "$WATCH_STATE_DIR/actions-lint"; check "lint failure: state
 run
 grep -qF 'y#2' <<< "$out"; check "lint failure: reported on the next good run" $?
 
-# 8. No htask, or one older than HTASK_MIN_VERSION: silent, exit 0, no state.
+# 8. No htask, or one older than HTASK_LINT_MIN_VERSION: silent, exit 0, no state.
 setup
 write_actions 'x#1'
 rm "$tmp/bin/htask"
@@ -133,7 +133,7 @@ check "no htask: exit 0" $?
 [ ! -e "$WATCH_STATE_DIR/actions-lint" ]; check "no htask: no state" $?
 setup
 write_actions 'x#1'
-FAKE_HTASK_VERSION=0.1.0 run
+FAKE_HTASK_VERSION=0.4.2 run
 check "old htask: exit 0" $code
 [ -z "$out$err" ]; check "old htask: silent" $?
 [ ! -e "$WATCH_STATE_DIR/actions-lint" ]; check "old htask: no state" $?

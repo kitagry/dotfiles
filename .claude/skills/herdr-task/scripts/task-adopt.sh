@@ -21,6 +21,8 @@ fi
 task="$1"
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
+# Before anything is changed: TASK.md is edited with htask at the end.
+require_htask || exit 1
 
 if [ ! -d "$2" ]; then
   echo "ERROR: $2 is not a directory" >&2

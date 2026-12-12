@@ -13,7 +13,7 @@
 # typed into the coordinator's prompt, and the text may come from third parties.
 #
 # Exit 0 without output when there is no ACTIONS.md, no htask, or one older
-# than HTASK_MIN_VERSION. When lint itself fails, exits 1 (watch-tick.sh logs
+# than HTASK_LINT_MIN_VERSION. When lint itself fails, exits 1 (watch-tick.sh logs
 # it) and keeps the state. Must run on bash 3.2: launchd starts watch-tick.sh
 # with /bin/bash.
 set -uo pipefail
@@ -25,7 +25,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/../lib.sh"
 
 version=$(htask_version) || exit 0
-version_at_least "$version" "$HTASK_MIN_VERSION" || exit 0
+version_at_least "$version" "$HTASK_LINT_MIN_VERSION" || exit 0
 
 lint=$(htask actions lint "$file")
 rc=$?

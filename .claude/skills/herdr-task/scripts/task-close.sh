@@ -24,6 +24,8 @@ force="${2:-}"
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 source "$script_dir/lib.sh"
 validate_task_name "$task"
+# Before anything is changed: the archived TASK.md is stamped with htask.
+require_htask || exit 1
 
 dir=$(task_dir "$task")
 if [ ! -d "$dir" ]; then
@@ -34,6 +36,23 @@ fi
 if ! "$script_dir/task-status.sh" "$task" >&2; then
   if [ "$force" != "--force" ]; then
     echo "ERROR: dirty or unpushed work above; push it or re-run with --force" >&2
+    exit 1
+  fi
+fi
+
+# Stamp a copy of TASK.md before anything is closed or removed: if htask fails
+# here, the task is left as it was instead of half-archived. The copy sits in
+# the tasks root, on the archive's filesystem, so moving it there is a rename.
+stamped=""
+if [ -f "$dir/TASK.md" ]; then
+  stamped=$(mktemp "$(tasks_root)/.close-$task.XXXXXX")
+  trap 'rm -f "$stamped"' EXIT
+  # -p: mktemp made the copy 0600; keep TASK.md's own mode in the archive.
+  cp -p "$dir/TASK.md" "$stamped"
+  # "closed:" goes after "created:", or right under the title for tasks
+  # made before "created:" existed.
+  if ! htask taskmd close "$stamped"; then
+    echo "ERROR: htask taskmd close failed; nothing closed or removed" >&2
     exit 1
   fi
 fi
@@ -61,14 +80,8 @@ if [ -e "$dest" ]; then
 fi
 mkdir -p "$dest"
 
-if [ -f "$dir/TASK.md" ]; then
-  # After "created:" (line 2), or right under the title for tasks made
-  # before "created:" existed.
-  awk -v line="closed: $(date +%F)" '
-    NR == 2 && /^created:/ { print; print line; next }
-    NR == 2 { print line }
-    { print }
-  ' "$dir/TASK.md" > "$dest/TASK.md"
+if [ -n "$stamped" ]; then
+  mv "$stamped" "$dest/TASK.md"
   rm "$dir/TASK.md"
 fi
 if [ -f "$dir/ACTIONS.md" ]; then
