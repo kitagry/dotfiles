@@ -6,7 +6,7 @@
 #
 # Reads the hook payload (JSON) on stdin. Everything else passes with exit 0,
 # and so does any failure of the hook itself: a broken hook must not block edits.
-# Machines without htask, or with one older than HTASK_MIN_VERSION, are skipped.
+# Machines without htask, or with one older than HTASK_LINT_MIN_VERSION, are skipped.
 set -uo pipefail
 
 input=$(cat)
@@ -44,10 +44,10 @@ case "$rel" in
 esac
 
 version=$(htask_version) || exit 0
-if ! version_at_least "$version" "$HTASK_MIN_VERSION"; then
+if ! version_at_least "$version" "$HTASK_LINT_MIN_VERSION"; then
   # On exit 0 Claude Code shows neither stdout nor stderr to anyone;
   # systemMessage is the field it surfaces to the user.
-  jq -cn --arg m "actions-lint-hook: htask $version is older than $HTASK_MIN_VERSION, so ACTIONS.md is not linted. Run: mise up github:kitagry/htask" \
+  jq -cn --arg m "actions-lint-hook: htask $version is older than $HTASK_LINT_MIN_VERSION, so ACTIONS.md is not linted. Run: mise up github:kitagry/htask" \
     '{systemMessage: $m}'
   exit 0
 fi
@@ -57,7 +57,13 @@ case $? in
   1)
     {
       printf '%s\n' "$out"
-      echo "Write PR / issue references as links: [repo#N](https://github.com/<owner>/<repo>/pull/N) (issues: /issues/N)."
+      if grep -q ' is not a link$' <<< "$out"; then
+        echo "Write PR / issue references as links: [repo#N](https://github.com/<owner>/<repo>/pull/N) (issues: /issues/N)."
+      fi
+      # Without an ID the human cannot answer the item (yourturn's R replies by ID).
+      if grep -q ': item has no ID$' <<< "$out"; then
+        echo "Number open items: - **<mark> <number> ...** (e.g. - **🔴 3 merge ...**), the next number not used in the file."
+      fi
     } >&2
     exit 2
     ;;

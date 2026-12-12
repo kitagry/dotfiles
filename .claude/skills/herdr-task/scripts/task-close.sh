@@ -24,6 +24,8 @@ force="${2:-}"
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 source "$script_dir/lib.sh"
 validate_task_name "$task"
+# Before anything is changed: the archived TASK.md is stamped with htask.
+require_htask || exit 1
 
 dir=$(task_dir "$task")
 if [ ! -d "$dir" ]; then
@@ -62,13 +64,10 @@ fi
 mkdir -p "$dest"
 
 if [ -f "$dir/TASK.md" ]; then
-  # After "created:" (line 2), or right under the title for tasks made
-  # before "created:" existed.
-  awk -v line="closed: $(date +%F)" '
-    NR == 2 && /^created:/ { print; print line; next }
-    NR == 2 { print line }
-    { print }
-  ' "$dir/TASK.md" > "$dest/TASK.md"
+  # "closed:" goes after "created:", or right under the title for tasks
+  # made before "created:" existed.
+  cp "$dir/TASK.md" "$dest/TASK.md"
+  htask taskmd close "$dest/TASK.md"
   rm "$dir/TASK.md"
 fi
 if [ -f "$dir/ACTIONS.md" ]; then

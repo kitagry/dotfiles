@@ -42,6 +42,12 @@ check() { # <name> <condition exit code>
   if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi
 }
 
+# task-remove-repo.sh stops without htask; say so instead of failing every case.
+if ! command -v htask > /dev/null; then
+  echo "FAIL htask is not installed; install it (mise up github:kitagry/htask) to run these tests"
+  exit 1
+fi
+
 # 1. The directory name (what task-status.sh prints) closes the tab.
 setup
 bash "$script" t1 example-123 --force > /dev/null 2>&1

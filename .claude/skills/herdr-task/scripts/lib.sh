@@ -33,7 +33,12 @@ systemd_user_unit_dir() {
 
 # Oldest htask the scripts work with. htask only ever adds commands and flags,
 # so a newer one is fine (design: release htask first, then change the skill).
-HTASK_MIN_VERSION=0.2.0
+# 0.5.0 brings `htask taskmd`, which edits TASK.md for the task-* scripts.
+HTASK_MIN_VERSION=0.5.0
+# The lint hook and the watch's lint check skip an older htask instead of
+# stopping, so they keep their own, lower floor: 0.4.3 is the first that
+# reports items without an ID, which the hook explains how to fix.
+HTASK_LINT_MIN_VERSION=0.4.3
 
 # Succeeds when <version> ("0.2.0", "v0.2.0", or a Go pseudo-version such as
 # "0.2.1-0.20261127-abcdef") is at least <min>. A version that is not X.Y.Z
@@ -58,6 +63,19 @@ htask_version() {
   command -v htask > /dev/null || return 1
   v=$(htask version 2> /dev/null) || return 1
   printf '%s' "${v#htask }"
+}
+
+# Fails, saying how to update, unless htask >= HTASK_MIN_VERSION is installed.
+# There is no fallback to the old bash code (design: one implementation only).
+require_htask() {
+  local v
+  if v=$(htask_version) && version_at_least "$v" "$HTASK_MIN_VERSION"; then
+    return 0
+  fi
+  echo "ERROR: these scripts need htask >= $HTASK_MIN_VERSION (found: ${v:-none})." >&2
+  echo "  Run: mise up github:kitagry/htask" >&2
+  echo "  Within 24 hours of a release, mise's minimum_release_age holds it back; then run: mise install github:kitagry/htask@$HTASK_MIN_VERSION" >&2
+  return 1
 }
 
 task_dir() {
@@ -128,17 +146,9 @@ abs_path() {
 }
 
 # Appends <line> at the end of the "## Repos" section of TASK.md, so entries
-# stay in added order. Blank lines inside the section are held back so the
-# line lands above the gap before the next heading.
+# stay in added order.
 append_repo_line() {
-  local file="$1" line="$2"
-  awk -v line="$line" '
-    in_repos && /^$/ { blanks++; next }
-    in_repos && /^## / { print line; in_repos = 0 }
-    { while (blanks > 0) { print ""; blanks-- } print }
-    /^## Repos/ { in_repos = 1 }
-    END { if (in_repos) print line; while (blanks > 0) { print ""; blanks-- } }
-  ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  htask taskmd add-repo "$1" "$2"
 }
 
 # Reports the task's repo tabs as the workspace's $repos sidebar token
@@ -155,7 +165,7 @@ report_repos() {
 
 # Worktree dir name for a tab label: "bqls#671" -> "bqls-671".
 label_dir() {
-  printf '%s' "$1" | sed 's/[^A-Za-z0-9._-]/-/g'
+  htask taskmd dir-name "$1"
 }
 
 # Prints the label of the tab of <ws_id> that <name> refers to. <name> is a tab
@@ -181,14 +191,7 @@ resolve_tab_label() {
 # label or its worktree dir name) refers to. Used when the task has no open
 # workspace, so there are no tabs to resolve against. Falls back to <name>.
 resolve_task_line_label() {
-  local file="$1" name="$2" l
-  while IFS= read -r l; do
-    if [ "$l" = "$name" ] || [ "$(label_dir "$l")" = "$name" ]; then
-      printf '%s' "$l"
-      return 0
-    fi
-  done < <(sed -n 's/^- `\([^`]*\)`:.*/\1/p' "$file" 2>/dev/null)
-  printf '%s' "$name"
+  htask taskmd label "$1" "$2"
 }
 
 # Succeeds if <label> is already a tab of the task or its dir exists.
@@ -199,24 +202,10 @@ label_taken() {
     | jq -e --arg l "$label" '.result.tabs | any(.label == $l)' > /dev/null
 }
 
-# Moves the "- `<label>`: ..." line from "## Repos" to the end of "## Done"
-# (created at the end of the file if missing).
+# Moves the "- `<label>`: ..." line (and the indented lines under it) from
+# "## Repos" to the end of "## Done" (created at the end of the file if missing).
 move_repo_line_to_done() {
-  local file="$1" label="$2"
-  awk -v prefix="- \`$label\`:" '
-    index($0, prefix) == 1 && !moved { line = $0; moved = 1; next }
-    { lines[++n] = $0 }
-    /^## Done/ { has_done = 1; done_at = n }
-    END {
-      if (!moved) { for (i = 1; i <= n; i++) print lines[i]; exit }
-      if (!has_done) { lines[++n] = ""; lines[++n] = "## Done"; done_at = n }
-      # End of the Done section: next heading after it, else end of file.
-      end_at = n
-      for (i = done_at + 1; i <= n; i++) if (lines[i] ~ /^## /) { end_at = i - 1; break }
-      while (end_at > done_at && lines[end_at] == "") end_at--
-      for (i = 1; i <= n; i++) { print lines[i]; if (i == end_at) print line }
-    }
-  ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  htask taskmd done "$1" "$2"
 }
 
 # Label task-create.sh gives the ACTIONS.md view pane of the "task" tab.

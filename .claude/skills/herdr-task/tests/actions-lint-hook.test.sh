@@ -18,7 +18,7 @@ setup() {
   tmp=$(mktemp -d)
   tmps+=("$tmp")
   export HERDR_TASKS_ROOT="$tmp/tasks"
-  export FAKE_HTASK_LOG="$tmp/htask.log" FAKE_HTASK_VERSION=0.2.0 FAKE_LINT_EXIT=0 FAKE_LINT_OUT=""
+  export FAKE_HTASK_LOG="$tmp/htask.log" FAKE_HTASK_VERSION=0.4.3 FAKE_LINT_EXIT=0 FAKE_LINT_OUT=""
   : > "$FAKE_HTASK_LOG"
   mkdir -p "$tmp/bin" "$HERDR_TASKS_ROOT/t1" "$HERDR_TASKS_ROOT/_archive/2026-11/2026-11-01-old"
   touch "$HERDR_TASKS_ROOT/t1/ACTIONS.md" "$HERDR_TASKS_ROOT/t1/TASK.md" \
@@ -71,6 +71,16 @@ hook "$HERDR_TASKS_ROOT/t1/ACTIONS.md" Write
 [ "$code" -eq 2 ]; check "violation: exit 2" $?
 grep -qF "ACTIONS.md:3: herdr-board#12 is not a link" <<< "$err"; check "violation: htask output on stderr" $?
 grep -qF "https://github.com/<owner>/<repo>/pull/N" <<< "$err"; check "violation: how to fix" $?
+! grep -qF "item has no ID" <<< "$err" && ! grep -qF -- '- **<mark> <number>' <<< "$err"; check "violation: no ID hint without no-ID lines" $?
+
+# 2b. Items without an ID: exit 2 with how to number them, and no link hint.
+setup
+export FAKE_LINT_EXIT=1 FAKE_LINT_OUT="$HERDR_TASKS_ROOT/t1/ACTIONS.md:5: item has no ID"
+hook "$HERDR_TASKS_ROOT/t1/ACTIONS.md"
+[ "$code" -eq 2 ]; check "no ID: exit 2" $?
+grep -qF "ACTIONS.md:5: item has no ID" <<< "$err"; check "no ID: htask output on stderr" $?
+grep -qF -- '- **<mark> <number> ...**' <<< "$err"; check "no ID: how to fix" $?
+! grep -qF "https://github.com/<owner>/<repo>/pull/N" <<< "$err"; check "no ID: no link hint" $?
 
 # 3. MultiEdit and .master-actions.md are covered too.
 setup
@@ -129,9 +139,9 @@ PATH="$tmp/min" hook "$HERDR_TASKS_ROOT/t1/ACTIONS.md"
 check "no htask: exit 0" $code
 [ -z "$out$err" ]; check "no htask: no output" $?
 
-# 9. htask older than HTASK_MIN_VERSION: a hint to upgrade, no lint, exit 0.
+# 9. htask older than HTASK_LINT_MIN_VERSION: a hint to upgrade, no lint, exit 0.
 #    The hint goes in systemMessage: on exit 0 Claude Code shows no stderr.
-for v in 0.1.0 0.1.99; do
+for v in 0.2.0 0.4.2; do
   setup
   export FAKE_HTASK_VERSION=$v
   hook "$HERDR_TASKS_ROOT/t1/ACTIONS.md"
@@ -142,7 +152,7 @@ for v in 0.1.0 0.1.99; do
 done
 
 # 10. Newer and unparsable versions (a local `go build` says "dev") are linted.
-for v in 0.2.1 0.10.0 1.0.0 0.2.1-0.20261127-abcdef dev; do
+for v in 0.4.3 0.4.4 0.10.0 1.0.0 0.4.4-0.20261127-abcdef dev; do
   setup
   export FAKE_HTASK_VERSION=$v
   hook "$HERDR_TASKS_ROOT/t1/ACTIONS.md"

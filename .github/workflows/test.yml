@@ -50,6 +50,30 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install fish
+      # The herdr-task scripts edit TASK.md through htask. CI installs exactly lib.sh's
+      # HTASK_MIN_VERSION, checksum-verified, rather than `mise up`, so a new release
+      # cannot change CI and bumping the floor needs no second edit here.
+      - name: Install htask
+        run: |
+          HTASK_VERSION=$(sed -n 's/^HTASK_MIN_VERSION=//p' .claude/skills/herdr-task/scripts/lib.sh)
+          [ -n "$HTASK_VERSION" ] || { echo "HTASK_MIN_VERSION not found in lib.sh" >&2; exit 1; }
+          os=$(uname -s | tr '[:upper:]' '[:lower:]')
+          case "$(uname -m)" in
+            x86_64) arch=amd64 ;;
+            arm64 | aarch64) arch=arm64 ;;
+            *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          archive="htask_${HTASK_VERSION}_${os}_${arch}.tar.gz"
+          base="https://github.com/kitagry/htask/releases/download/v${HTASK_VERSION}"
+          dir="$RUNNER_TEMP/htask"
+          mkdir -p "$dir"
+          cd "$dir"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/checksums.txt"
+          grep " ${archive}\$" checksums.txt | shasum -a 256 -c -
+          tar -xzf "$archive" htask
+          echo "$dir" >> "$GITHUB_PATH"
+      - run: htask version
       - run: bash --version | head -1
       - name: Run shell tests
         run: |

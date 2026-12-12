@@ -26,6 +26,8 @@ name="$2"
 force="${3:-}"
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
+# Before anything is changed: TASK.md is edited with htask at the end.
+require_htask || exit 1
 
 dir=$(task_dir "$task")
 if [ ! -d "$dir" ]; then
