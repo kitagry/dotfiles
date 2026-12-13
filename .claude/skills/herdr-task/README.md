@@ -62,7 +62,7 @@ Use a throwaway task, not a real one:
 ```bash
 S=~/.claude/skills/herdr-task/scripts
 eval "$($S/task-create.sh codex-tab-test)"
-eval "$($S/task-add-repo.sh codex-tab-test <some repo> --agent sub)"   # TASK.md line gets (agent: codex)
+eval "$($S/task-add-repo.sh codex-tab-test <some repo> --agent sub)"   # the TASK.md line gets ", agent: codex" in its (branch: ...)
 $S/start-agent.sh "$PANE_ID" codex-tab-test-<label> --agent sub
 $S/send-instruction.sh "$PANE_ID" "<a small change, then report with task-report.sh>"
 $S/read-pane.sh "$PANE_ID" 60

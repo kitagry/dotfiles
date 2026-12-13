@@ -10,8 +10,10 @@
 #             characters other than [A-Za-z0-9._-] replaced by "-".
 #             Default: <repo_name>, then <repo_name>-2, -3, ...
 #   --agent   the agent the tab will run (claude, codex, agy, or sub for this
-#             machine's sub agent). Recorded as "(agent: <agent>)" on the
-#             TASK.md line, with sub resolved, so a restart picks the same one.
+#             machine's sub agent). Recorded as "agent: <agent>" inside the
+#             TASK.md line's "(branch: ..., base: ...)", with sub resolved, so a
+#             restart picks the same one. Not at the end of the line: the
+#             coordinator rewrites the status there.
 #             Nothing is recorded without it (claude). Does not start the agent.
 #
 # An explicit --branch / --label that already exists is an error rather than
@@ -48,7 +50,7 @@ validate_task_name "$task"
 agent_note=""
 if [ -n "$agent" ]; then
   agent=$(resolve_agent "$agent") || exit 2
-  agent_note=" (agent: $agent)"
+  agent_note=", agent: $agent"
 fi
 # Before anything is changed: TASK.md is edited with htask at the end.
 require_htask || exit 1
@@ -143,7 +145,7 @@ if [ -z "$tab_id" ] || [ "$tab_id" = "null" ] || [ -z "$pane_id" ] || [ "$pane_i
 fi
 
 if [ -f "$dir/TASK.md" ]; then
-  append_repo_line "$dir/TASK.md" "- \`$label\`: $repo_root (branch: \`$branch\`, base: \`$base\`)$agent_note"
+  append_repo_line "$dir/TASK.md" "- \`$label\`: $repo_root (branch: \`$branch\`, base: \`$base\`$agent_note)"
 fi
 
 report_repos "$ws_id"

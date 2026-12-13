@@ -101,6 +101,9 @@ check "codex: --continue is resume --last" $?
 setup
 bash "$scripts/start-agent.sh" p1 t-a --agent codex -- -s read-only > /dev/null 2>&1
 [ "$(started)" = "agent start t-a --kind codex --pane p1 -- -s read-only" ]; check "codex: explicit sandbox wins" $?
+setup
+bash "$scripts/start-agent.sh" p1 t-a --agent codex -- -c approval_policy=never > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind codex --pane p1 -- -c approval_policy=never" ]; check "codex: -c approval_policy wins" $?
 
 # 9. --agent sub reads sub_agent from the machine-local config.
 setup

@@ -58,14 +58,14 @@ check "no agent: exit 0" $?
 setup
 bash "$script" t1 "$tmp/repo" --base main --agent agy > /dev/null 2>&1
 check "agy: exit 0" $?
-[ "$(repo_line)" = "- \`repo\`: $tmp/repo (branch: \`t1\`, base: \`main\`) (agent: agy)" ]; check "agy: line has (agent: agy)" $?
+[ "$(repo_line)" = "- \`repo\`: $tmp/repo (branch: \`t1\`, base: \`main\`, agent: agy)" ]; check "agy: line has agent: agy" $?
 
 # 3. --agent sub is written as the agent it resolves to, so a restart picks the same one.
 setup
 mkdir -p "$XDG_CONFIG_HOME/herdr-task"
 echo 'sub_agent=codex' > "$XDG_CONFIG_HOME/herdr-task/config"
 bash "$script" t1 "$tmp/repo" --base main --agent sub > /dev/null 2>&1
-repo_line | grep -q '(agent: codex)$'; check "sub: resolved to codex" $?
+repo_line | grep -q ", agent: codex)$"; check "sub: resolved to codex" $?
 
 # 4. A bad --agent is an argument error before anything is created.
 setup

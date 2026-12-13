@@ -110,7 +110,8 @@ case "$agent" in
     # resume is a subcommand, so it goes before the flags.
     [ "$use_continue" -eq 1 ] && agent_cmd+=(resume --last)
     if ! has_arg '-s' '--sandbox' '--sandbox=*' '-a' '--ask-for-approval' '--ask-for-approval=*' \
-      '--full-auto' '--dangerously-bypass-approvals-and-sandbox' '--yolo'; then
+      '--full-auto' '--dangerously-bypass-approvals-and-sandbox' '--yolo' \
+      'sandbox_mode=*' 'approval_policy=*'; then
       agent_cmd+=(--sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request)
     fi
     ;;

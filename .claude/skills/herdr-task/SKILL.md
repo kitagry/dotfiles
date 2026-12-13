@@ -244,7 +244,7 @@ repo の tab の Claude は、コーディネーターに起動・指示させ�
 sub_agent=agy
 ```
 
-実装担当の tab をサブで動かすときは、起動に `--agent` を付ける。TASK.md にも残すため、`task-add-repo.sh` にも同じ `--agent` を渡す (`## Repos` の行に `(agent: agy)` が付く。`sub` はそのマシンの agent 名で書かれる。付いていない行は claude)。起動し直すときはその行の agent で起動する。`task-add-repo.sh` の前に作った tab をサブにしたなら、その行に手で `(agent: <名前>)` を書き足す:
+実装担当の tab をサブで動かすときは、起動に `--agent` を付ける。TASK.md にも残すため、`task-add-repo.sh` にも同じ `--agent` を渡す (`## Repos` の行の括弧が `(branch: ..., base: ..., agent: agy)` になる。`sub` はそのマシンの agent 名で書かれる。付いていない行は claude。行末の状況を書き換えるときに消さない)。起動し直すときはその行の agent で起動する。`task-add-repo.sh` の前に作った tab をサブにしたなら、その行の括弧に手で `, agent: <名前>` を書き足す:
 
 ```bash
 eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --agent sub)"

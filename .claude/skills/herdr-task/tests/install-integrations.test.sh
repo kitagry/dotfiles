@@ -33,11 +33,12 @@ printf 'HOME=%s %s\n' "$HOME" "$*" >> "$FAKE_HERDR_LOG"
 case "$1 $2 ${3:-}" in
   "integration status ") cat "$FAKE_STATUS" ;;
   "integration install claude")
-    # Like herdr 0.9.5: it refuses a HOME without ~/.claude.
-    [ -d "$HOME/.claude" ] || { echo "claude directory not found at $HOME/.claude. install claude code first"; exit 1; }
-    mkdir -p "$HOME/.claude/hooks"
-    printf '# HERDR_INTEGRATION_VERSION=11\nnew\n' > "$HOME/.claude/hooks/herdr-agent-state.sh"
-    printf '%s\n' "${FAKE_SETTINGS//HOMEDIR/$HOME}" > "$HOME/.claude/settings.json"
+    # Like herdr 0.9.5: it follows CLAUDE_CONFIG_DIR and refuses a missing claude directory.
+    d="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    [ -d "$d" ] || { echo "claude directory not found at $d. install claude code first"; exit 1; }
+    mkdir -p "$d/hooks"
+    printf '# HERDR_INTEGRATION_VERSION=11\nnew\n' > "$d/hooks/herdr-agent-state.sh"
+    printf '%s\n' "${FAKE_SETTINGS//HOMEDIR\/.claude/$d}" > "$d/settings.json"
     ;;
   "integration install "*) ;;
 esac
@@ -123,7 +124,20 @@ check "dry-run: exit 0" $?
 grep -q 'VERSION=10' "$HOME/.claude/hooks/herdr-agent-state.sh"; check "dry-run: hook untouched" $?
 grep -q 'antigravity-cli' <<< "$out"; check "dry-run: says what it would install" $?
 
-# 8. A bad sub_agent or argument is exit 2.
+# 8. With CLAUDE_CONFIG_DIR (which herdr follows), the scratch install still stays out of the
+#    real settings.json, and the hook in CLAUDE_CONFIG_DIR is the one updated.
+setup "outdated (v10 < v11)" "current (v4)" "not installed"
+mv "$HOME/.claude" "$tmp/claude-config"
+export CLAUDE_CONFIG_DIR="$tmp/claude-config"
+before=$(cat "$tmp/dotfiles/settings.json")
+bash "$script" > /dev/null 2>&1
+check "CLAUDE_CONFIG_DIR: exit 0" $?
+[ "$(cat "$tmp/dotfiles/settings.json")" = "$before" ]; check "CLAUDE_CONFIG_DIR: settings.json untouched" $?
+[ -L "$CLAUDE_CONFIG_DIR/settings.json" ]; check "CLAUDE_CONFIG_DIR: settings.json still a symlink" $?
+grep -q 'VERSION=11' "$CLAUDE_CONFIG_DIR/hooks/herdr-agent-state.sh"; check "CLAUDE_CONFIG_DIR: hook updated there" $?
+unset CLAUDE_CONFIG_DIR
+
+# 9. A bad sub_agent or argument is exit 2.
 setup "current (v11)" "current (v4)" "not installed"
 set_sub gemini
 bash "$script" > /dev/null 2>&1

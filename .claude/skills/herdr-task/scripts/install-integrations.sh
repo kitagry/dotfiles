@@ -49,8 +49,13 @@ herdr_hooks() { # <settings.json>
       | "\($e)\t\(.command | sub(".*herdr-agent-state\\.sh[\"'"'"']?"; ""))"' "$1" | LC_ALL=C sort -u
 }
 
+scratch=""
+trap '[ -z "$scratch" ] || rm -rf "$scratch"' EXIT
+
 install_claude() {
-  local hook="$HOME/.claude/hooks/herdr-agent-state.sh" settings="$HOME/.claude/settings.json" scratch missing
+  # herdr follows CLAUDE_CONFIG_DIR like claude does, so the real files are there when it is set.
+  local claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" missing
+  local hook="$claude_dir/hooks/herdr-agent-state.sh" settings="$claude_dir/settings.json"
   if [ -L "$hook" ]; then
     echo "ERROR: $hook is a symlink; update the file it points to instead" >&2
     return 1
@@ -60,11 +65,10 @@ install_claude() {
     return 0
   fi
   scratch=$(mktemp -d)
-  # shellcheck disable=SC2064 # expand now: $scratch is local
-  trap "rm -rf '$scratch'; trap - RETURN" RETURN
   # herdr refuses a HOME without ~/.claude.
   mkdir "$scratch/.claude"
-  HOME="$scratch" herdr integration install claude > /dev/null
+  # Without -u, CLAUDE_CONFIG_DIR would send the install to the real settings.json.
+  env -u CLAUDE_CONFIG_DIR HOME="$scratch" herdr integration install claude > /dev/null
   missing=$(LC_ALL=C comm -23 <(herdr_hooks "$scratch/.claude/settings.json") \
     <(if [ -f "$settings" ]; then herdr_hooks "$settings"; fi))
   if [ -n "$missing" ]; then

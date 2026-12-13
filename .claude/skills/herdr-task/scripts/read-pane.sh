@@ -6,6 +6,7 @@
 # need to inspect what the new Claude actually saw.
 #
 # Usage: read-pane.sh <pane_id> [lines=30]
+#   <pane_id> may also be an agent name, which `herdr agent read` used to take.
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
@@ -15,4 +16,8 @@ fi
 
 pane="$1"
 lines="${2:-30}"
-herdr pane read "$pane" --lines "$lines"
+if ! out=$(herdr pane read "$pane" --lines "$lines" 2>&1); then
+  # Not a pane id (pane_not_found): read it as an agent name instead.
+  exec herdr agent read "$pane" --lines "$lines"
+fi
+printf '%s\n' "$out"

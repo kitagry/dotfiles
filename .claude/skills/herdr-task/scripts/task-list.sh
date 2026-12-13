@@ -31,6 +31,6 @@ for d in "$root"/*/; do
   blocked=$(herdr tab list --workspace "$ws_id" | jq -r --argjson agents "$agents" '
     [.result.tabs[] | select(.label != "task") | . as $t
       | select(any($agents.result.agents[]; .tab_id == $t.tab_id and .agent_status == "blocked"))
-      | .label] | join(",")')
+      | .label] | join(",")') || blocked="" # a workspace closed mid-listing must not hide the other tasks
   printf '%s\t%s\tcoordinator=%s\t%s%s\n' "$task" "$ws_id" "$status" "$repos" "${blocked:+$'\t'blocked=$blocked}"
 done
