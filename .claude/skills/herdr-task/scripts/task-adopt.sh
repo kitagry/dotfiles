@@ -2,8 +2,11 @@
 # Opens an existing directory (a repo checkout, a linked worktree made elsewhere,
 # any work dir) as a tab of the task, without moving it.
 #
-# Usage: task-adopt.sh <task> <path> [label]
+# Usage: task-adopt.sh <task> <path> [label] [--agent A]
 #   [label]  tab label. Default: basename of <path>
+#   --agent  the agent the tab will run (claude, codex, agy, or sub), recorded
+#            on the TASK.md line like task-add-repo.sh does. For agy the path
+#            is also added to agy's trusted folders (see agy_trust_path).
 #
 # Moving would be tidier, but Claude Code keys session history by cwd, so a moved
 # directory loses `claude --continue`. Adopted paths are recorded in
@@ -13,23 +16,40 @@
 #   TAB_ID='...'  PANE_ID='...'
 set -euo pipefail
 
-if [ $# -lt 2 ]; then
-  echo "usage: $0 <task> <path> [label]" >&2
+usage() {
+  echo "usage: $0 <task> <path> [label] [--agent A]" >&2
   exit 2
-fi
+}
+[ $# -ge 2 ] || usage
 
 task="$1"
+src="$2"
+shift 2
+want_label=""
+agent=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --agent) [ $# -ge 2 ] || usage; agent="$2"; shift 2 ;;
+    -*) usage ;;
+    *) [ -z "$want_label" ] || usage; want_label="$1"; shift ;;
+  esac
+done
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
+agent_note=""
+if [ -n "$agent" ]; then
+  agent=$(resolve_agent "$agent") || exit 2
+  agent_note=", agent: $agent"
+fi
 # Before anything is changed: TASK.md is edited with htask at the end.
 require_htask || exit 1
 
-if [ ! -d "$2" ]; then
-  echo "ERROR: $2 is not a directory" >&2
+if [ ! -d "$src" ]; then
+  echo "ERROR: $src is not a directory" >&2
   exit 1
 fi
-path=$(realpath "$2")
-label="${3:-$(basename "$path")}"
+path=$(realpath "$src")
+label="${want_label:-$(basename "$path")}"
 
 dir=$(task_dir "$task")
 if [ ! -d "$dir" ]; then
@@ -71,9 +91,14 @@ fi
 
 printf '%s\t%s\n' "$label" "$path" >> "$dir/.adopted"
 
+# Trusted by Claude (checked above), which the human accepted as enough for agy too.
+if [ "$agent" = agy ]; then
+  agy_trust_path "$path"
+fi
+
 if [ -f "$dir/TASK.md" ]; then
   branch=$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "-")
-  append_repo_line "$dir/TASK.md" "- \`$label\`: $path (adopted, branch: \`$branch\`)"
+  append_repo_line "$dir/TASK.md" "- \`$label\`: $path (adopted, branch: \`$branch\`$agent_note)"
 fi
 
 report_repos "$ws_id"

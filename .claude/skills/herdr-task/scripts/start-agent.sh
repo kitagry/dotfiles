@@ -185,12 +185,21 @@ for _ in $(seq 1 30); do
     echo "ERROR: $agent is asking to trust the pane's directory; answer it in the pane" >&2
     if [ "$agent" = agy ]; then
       # Checked with agy 1.5.30: trusting a parent such as the tasks root does not cover it.
-      echo "  agy keeps trust per folder, so each new worktree asks once" >&2
+      echo "  agy keeps trust per folder. task-add-repo.sh / task-adopt.sh --agent agy add a trusted repo's worktree" >&2
+      echo "  for you; otherwise the human answers it once per folder" >&2
     fi
     exit 1
   fi
   # done (a turn ended, e.g. after --continue) is at the input prompt too.
   if herdr agent wait "$pane_id" --until idle --until done --timeout 2000 > /dev/null 2>&1; then
+    # agy rewrites its settings file while it runs; if it wrote back a copy
+    # older than the entry task-add-repo.sh added, the next start asks again.
+    if [ "$agent" = agy ] && [ -f "$(agy_settings_file)" ]; then
+      cwd=$(herdr pane get "$pane_id" 2> /dev/null | jq -r '.result.pane.cwd // empty')
+      if [ -n "$cwd" ] && ! agy_is_trusted "$cwd"; then
+        echo "WARN: $cwd is no longer in agy's trustedWorkspaces ($(agy_settings_file)); the next agy start there will ask again" >&2
+      fi
+    fi
     exit 0
   fi
 done

@@ -46,6 +46,47 @@ sub_agent() {
   sed -n 's/^[[:space:]]*sub_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1
 }
 
+# agy keeps the folders it trusts in its own settings file, one entry per
+# folder: trusting a parent (the tasks root) does not cover a worktree in it.
+agy_settings_file() {
+  printf '%s/.gemini/antigravity-cli/settings.json' "$HOME"
+}
+
+# Succeeds if <path> is in agy's trustedWorkspaces.
+agy_is_trusted() { # <path>
+  jq -e --arg p "$1" '(.trustedWorkspaces // []) | index($p) != null' "$(agy_settings_file)" > /dev/null 2>&1
+}
+
+# Adds <path> to agy's trustedWorkspaces so a new agy tab starts without the
+# trust dialog. The human allowed this only for worktrees of repos already
+# trusted by Claude or agy; callers check that. agy rewrites the file itself
+# while it runs, so it is read right before the write, written to a temp file
+# beside it and renamed over it, keeping every other entry and setting. A
+# missing or unparsable file is left alone with a WARN: the tab still works,
+# agy just asks.
+agy_trust_path() { # <path>
+  local f tmp
+  f=$(agy_settings_file)
+  if [ ! -f "$f" ] || [ -L "$f" ]; then
+    echo "WARN: $f is missing or a symlink; agy will ask to trust $1 in the pane" >&2
+    return 0
+  fi
+  if ! jq -e 'type == "object"' "$f" > /dev/null 2>&1; then
+    echo "WARN: $f is not a JSON object; agy will ask to trust $1 in the pane" >&2
+    return 0
+  fi
+  agy_is_trusted "$1" && return 0
+  tmp=$(mktemp "$f.XXXXXX") || return 0
+  # cp -p first so the rename keeps the file's mode; jq then overwrites the content.
+  if cp -p "$f" "$tmp" \
+    && jq --arg p "$1" '.trustedWorkspaces = ((.trustedWorkspaces // []) + [$p])' "$f" > "$tmp" \
+    && mv "$tmp" "$f"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  echo "WARN: could not add $1 to $f; agy will ask to trust it in the pane" >&2
+}
+
 # Resolves an --agent value (claude, codex, agy, or sub for the machine's sub
 # agent) to the agent to run. Returns 2 with a message when it can't, so
 # callers can pass it on as an argument error.

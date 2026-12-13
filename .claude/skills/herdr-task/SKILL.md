@@ -199,7 +199,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--
 すでに作業中のディレクトリ (repo 本体の checkout、別の場所にある linked worktree、git でないメモのディレクトリなど) を、そのままタスクの tab にしたいとき:
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR" [LABEL])"
+eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR" [LABEL] [--agent A])"
 # => TAB_ID / PANE_ID
 ```
 
@@ -256,7 +256,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - agy の auto モードは、作業ディレクトリの外への書き込み・`curl` も聞かずに通す (2026-12 の 1.5.30 で確認)。外に書かせたくないものは指示で禁じる
 - ターンを終えた agent の状態は idle ではなく done になることがある。どちらも入力を受け付ける
 - `--continue` は claude `--continue` / codex `resume --last` / agy `-c`
-- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy の trust はフォルダごとで、親 (`~/tasks`) を trust しても子には効かない (1.5.30 で確認)。新しい agy の tab は毎回、人間に pane で答えてもらう
+- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy の trust はフォルダごとで、親 (`~/tasks`) を trust しても子には効かない (1.5.30 で確認)。そこで `task-add-repo.sh` / `task-adopt.sh` に `--agent agy` (`sub` が agy になる場合も) を渡すと、元の repo が Claude で trust 済みなら (この 2 つはそれが前提)、worktree を agy の `~/.gemini/antigravity-cli/settings.json` の `trustedWorkspaces` に足す (人間が認めた「trust は人間が判断する」の例外。Claude で trust 済みの repo に限る)。ファイルが無い・JSON が壊れているときは何もせず WARN を出し、そのときと、それ以外のフォルダでは、人間に pane で答えてもらう。起動中の agy が設定を書き戻して項目を消すことがあるので、`start-agent.sh` は agy の起動後に項目が残っているかを確かめ、消えていたら WARN を出す
 - **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
 
 **使い分け** (コーディネーターが作業の種類で決める。迷ったら Claude):

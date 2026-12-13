@@ -23,6 +23,7 @@ setup() {
 printf '%s\n' "$*" >> "$FAKE_HERDR_LOG"
 case "$1 $2" in
   "agent start") echo '{}' ;;
+  "pane get") printf '{"result":{"pane":{"pane_id":"%s","cwd":"/w/repo"}}}\n' "$3" ;;
   # FAKE_WAIT_STATE: the state the agent is in; wait succeeds only if it is asked for.
   "agent wait") case " $* " in *" --until ${FAKE_WAIT_STATE:-idle} "*) exit 0 ;; *) exit 1 ;; esac ;;
   "pane read") cat "$FAKE_PANE_TEXT" ;;
@@ -145,7 +146,7 @@ printf 'Do you trust the contents of this project?\n> Yes, I trust this folder\n
 err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
 [ $? -eq 1 ]; check "agy: trust dialog -> exit 1" $?
 grep -q 'agy is asking to trust' <<< "$err"; check "agy: trust dialog message" $?
-grep -q 'each new worktree asks once' <<< "$err"; check "agy: trust dialog says it is per folder" $?
+grep -q 'agy keeps trust per folder' <<< "$err" && grep -q -- '--agent agy' <<< "$err"; check "agy: trust dialog says how it gets trusted" $?
 grep -q '^pane read p1 --source visible' "$FAKE_HERDR_LOG"; check "agy: trust check reads the visible screen" $?
 
 # 12c. An agent whose last turn ended reports done, not idle; that is also ready for input.
@@ -154,6 +155,24 @@ export FAKE_WAIT_STATE=done
 bash "$scripts/start-agent.sh" p1 t-a --agent agy --continue > /dev/null 2>&1
 check "done counts as ready" $?
 unset FAKE_WAIT_STATE
+
+# 12d. After agy starts, a trusted-folder entry agy dropped while rewriting its settings is reported.
+agy_settings() { printf '%s' "$HOME/.gemini/antigravity-cli/settings.json"; }
+setup
+mkdir -p "$(dirname "$(agy_settings)")"
+echo '{"trustedWorkspaces":["/w/repo"]}' > "$(agy_settings)"
+err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
+check "agy trust kept: exit 0" $?
+! grep -q 'WARN' <<< "$err"; check "agy trust kept: no WARN" $?
+setup
+mkdir -p "$(dirname "$(agy_settings)")"
+echo '{"trustedWorkspaces":[]}' > "$(agy_settings)"
+err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
+check "agy trust gone: still exit 0" $?
+grep -q 'WARN.*/w/repo' <<< "$err"; check "agy trust gone: WARN names the folder" $?
+setup
+err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
+! grep -q 'WARN' <<< "$err"; check "agy without a settings file: no WARN" $?
 
 # 13. start-claude-agent.sh keeps its interface and starts claude.
 setup

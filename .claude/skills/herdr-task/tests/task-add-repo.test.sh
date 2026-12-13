@@ -73,4 +73,52 @@ bash "$script" t1 "$tmp/repo" --base main --agent sub > /dev/null 2>&1
 [ $? -eq 2 ]; check "sub unset: exit 2" $?
 [ ! -e "$HERDR_TASKS_ROOT/t1/repo" ]; check "sub unset: no worktree" $?
 
+# 5. An agy tab's worktree is added to agy's trusted folders (the repo is trusted by Claude),
+#    keeping the other entries and settings.
+agy_settings() { printf '%s' "$HOME/.gemini/antigravity-cli/settings.json"; }
+setup
+mkdir -p "$(dirname "$(agy_settings)")"
+printf '{"model":"m","trustedWorkspaces":["/a"],"permissions":{"allow":["x"]}}\n' > "$(agy_settings)"
+chmod 640 "$(agy_settings)"
+bash "$script" t1 "$tmp/repo" --base main --agent agy > /dev/null 2>&1
+check "agy trust: exit 0" $?
+[ "$(jq -c '.trustedWorkspaces' "$(agy_settings)")" = "[\"/a\",\"$HERDR_TASKS_ROOT/t1/repo\"]" ]; check "agy trust: worktree appended" $?
+[ "$(jq -c '{model, permissions}' "$(agy_settings)")" = '{"model":"m","permissions":{"allow":["x"]}}' ]; check "agy trust: other settings kept" $?
+mode=$(stat -c %a "$(agy_settings)" 2> /dev/null || stat -f %Lp "$(agy_settings)")
+[ "$mode" = 640 ]; check "agy trust: file mode kept" $?
+[ -z "$(find "$(dirname "$(agy_settings)")" -name 'settings.json.*')" ]; check "agy trust: no temp file left" $?
+
+# 6. Adding the same folder again does not duplicate it.
+(source "$here/../scripts/lib.sh" && agy_trust_path "$HERDR_TASKS_ROOT/t1/repo") > /dev/null 2>&1
+[ "$(jq '[.trustedWorkspaces[] | select(. == "'"$HERDR_TASKS_ROOT/t1/repo"'")] | length' "$(agy_settings)")" -eq 1 ]; check "agy trust: no duplicate" $?
+
+# 7. --agent sub that resolves to agy also trusts it.
+setup
+mkdir -p "$(dirname "$(agy_settings)")" "$XDG_CONFIG_HOME/herdr-task"
+echo 'sub_agent=agy' > "$XDG_CONFIG_HOME/herdr-task/config"
+echo '{}' > "$(agy_settings)"
+bash "$script" t1 "$tmp/repo" --base main --agent sub > /dev/null 2>&1
+[ "$(jq -c '.trustedWorkspaces' "$(agy_settings)")" = "[\"$HERDR_TASKS_ROOT/t1/repo\"]" ]; check "agy trust via sub: added" $?
+
+# 8. No settings file or broken JSON: WARN, nothing written, the tab is still made.
+setup
+err=$(bash "$script" t1 "$tmp/repo" --base main --agent agy 2>&1 > /dev/null)
+check "agy trust, no settings: exit 0" $?
+grep -q 'WARN.*agy' <<< "$err"; check "agy trust, no settings: WARN" $?
+[ ! -e "$(agy_settings)" ]; check "agy trust, no settings: not created" $?
+setup
+mkdir -p "$(dirname "$(agy_settings)")"
+echo '{broken' > "$(agy_settings)"
+err=$(bash "$script" t1 "$tmp/repo" --base main --agent agy 2>&1 > /dev/null)
+check "agy trust, broken JSON: exit 0" $?
+grep -q 'WARN.*agy' <<< "$err"; check "agy trust, broken JSON: WARN" $?
+[ "$(cat "$(agy_settings)")" = '{broken' ]; check "agy trust, broken JSON: untouched" $?
+
+# 9. A claude tab leaves agy's settings alone.
+setup
+mkdir -p "$(dirname "$(agy_settings)")"
+echo '{"trustedWorkspaces":[]}' > "$(agy_settings)"
+bash "$script" t1 "$tmp/repo" --base main --agent claude > /dev/null 2>&1
+[ "$(cat "$(agy_settings)")" = '{"trustedWorkspaces":[]}' ]; check "claude tab: agy settings untouched" $?
+
 exit "$fails"

@@ -144,6 +144,12 @@ if [ -z "$tab_id" ] || [ "$tab_id" = "null" ] || [ -z "$pane_id" ] || [ "$pane_i
   exit 1
 fi
 
+# The repo is trusted by Claude (checked above), which the human accepted as
+# enough for agy too.
+if [ "$agent" = agy ]; then
+  agy_trust_path "$wt_path"
+fi
+
 if [ -f "$dir/TASK.md" ]; then
   append_repo_line "$dir/TASK.md" "- \`$label\`: $repo_root (branch: \`$branch\`, base: \`$base\`$agent_note)"
 fi
