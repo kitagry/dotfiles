@@ -14,7 +14,8 @@
 # codex and agy start with the approval settings the task decided on: writes in
 # the working directory and the network are allowed, and they ask only to go
 # outside the sandbox (codex: workspace-write + network + on-request; agy:
-# --mode auto). Passing your own sandbox / approval / mode flags after `--`
+# --mode auto, plus task-report.sh / note.sh allowed through --settings).
+# Passing your own sandbox / approval / mode / --settings flags after `--`
 # replaces these defaults.
 #
 # Readiness (idle) comes from herdr's integration for that agent; run
@@ -118,6 +119,19 @@ case "$agent" in
       agent_cmd+=(--mode auto)
     fi
     [ "$use_continue" -eq 1 ] && agent_cmd+=(-c)
+    # Auto mode asks before task-report.sh (it types into another agent's pane),
+    # which would stall every report. Let the report and the note through, like
+    # Claude's allowed-tools. --settings lasts for this session only and never
+    # writes ~/.gemini. Rules match a literal command prefix, so both the
+    # absolute and the ~ form of the path are listed.
+    if ! has_arg '--settings' '--settings=*'; then
+      abs_dir=$(cd "$script_dir" && pwd)
+      allow=()
+      for f in task-report.sh note.sh; do
+        allow+=("command($abs_dir/$f)" "command(~/.claude/skills/herdr-task/scripts/$f)")
+      done
+      agent_cmd+=(--settings "$(jq -cn '{permissions: {allow: $ARGS.positional}}' --args "${allow[@]}")")
+    fi
     ;;
 esac
 agent_cmd+=(${extra_args[@]+"${extra_args[@]}"})
@@ -171,7 +185,8 @@ for _ in $(seq 1 30); do
     fi
     exit 1
   fi
-  if herdr agent wait "$pane_id" --until idle --timeout 2000 > /dev/null 2>&1; then
+  # done (a turn ended, e.g. after --continue) is at the input prompt too.
+  if herdr agent wait "$pane_id" --until idle --until done --timeout 2000 > /dev/null 2>&1; then
     exit 0
   fi
 done

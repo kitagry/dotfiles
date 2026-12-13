@@ -23,7 +23,8 @@ setup() {
 printf '%s\n' "$*" >> "$FAKE_HERDR_LOG"
 case "$1 $2" in
   "agent start") echo '{}' ;;
-  "agent wait") exit 0 ;;
+  # FAKE_WAIT_STATE: the state the agent is in; wait succeeds only if it is asked for.
+  "agent wait") case " $* " in *" --until ${FAKE_WAIT_STATE:-idle} "*) exit 0 ;; *) exit 1 ;; esac ;;
   "pane read") cat "$FAKE_PANE_TEXT" ;;
   *) echo '{}' ;;
 esac
@@ -66,17 +67,25 @@ bash "$scripts/start-agent.sh" p1 t-a -- --settings '{}' > /dev/null 2>&1
 setup
 bash "$scripts/start-agent.sh" p1 t-a --agent agy --continue -- --model gemini-4-neon-high > /dev/null 2>&1
 check "agy: exit 0" $?
-[ "$(started)" = "agent start t-a --kind agy --pane p1 -- --mode auto -c --model gemini-4-neon-high" ]; check "agy: --mode auto -c" $?
+started | grep -qF -- "-- --mode auto -c --settings " && started | grep -q -- "--model gemini-4-neon-high$"; check "agy: --mode auto -c" $?
+# Only the report and the note pass agy's approval, for this session (~/.gemini is not written).
+settings=$(started | sed -n 's/.* --settings \({.*}\) --model .*/\1/p')
+allow=$(printf '%s' "$settings" | jq -r '.permissions.allow[]' 2>/dev/null)
+abs=$(cd "$scripts" && pwd)
+grep -qxF "command($abs/task-report.sh)" <<< "$allow" && grep -qxF "command($abs/note.sh)" <<< "$allow"; check "agy: allows task-report.sh / note.sh by absolute path" $?
+grep -qxF "command(~/.claude/skills/herdr-task/scripts/task-report.sh)" <<< "$allow"; check "agy: allows the ~ form too" $?
+[ "$(grep -c . <<< "$allow")" -eq 4 ]; check "agy: nothing else allowed" $?
 
 # 5. An explicit --mode replaces the default one.
 setup
 bash "$scripts/start-agent.sh" p1 t-a --agent agy -- --mode plan > /dev/null 2>&1
-[ "$(started)" = "agent start t-a --kind agy --pane p1 -- --mode plan" ]; check "agy: explicit --mode wins" $?
+started | grep -q -- "-- --settings .* --mode plan$" && ! started | grep -q -- "--mode auto"; check "agy: explicit --mode wins" $?
 
-# 6. agy may get --settings: only the claude wrapper injects it.
+# 6. agy may get --settings (only the claude wrapper injects it); it then replaces ours.
 setup
 bash "$scripts/start-agent.sh" p1 t-a --agent agy -- --settings '{}' > /dev/null 2>&1
 check "agy: --settings allowed" $?
+[ "$(started | grep -o -- '--settings' | wc -l | tr -d ' ')" -eq 1 ]; check "agy: own --settings replaces ours" $?
 
 # 7. codex: workspace-write sandbox + network, ask only on-request; --continue is `resume --last`.
 setup
@@ -98,7 +107,7 @@ setup
 set_sub agy
 bash "$scripts/start-agent.sh" p1 t-a --agent sub > /dev/null 2>&1
 check "sub: exit 0" $?
-[ "$(started)" = "agent start t-a --kind agy --pane p1 -- --mode auto" ]; check "sub: agy from config" $?
+started | grep -q -- "--kind agy --pane p1 -- --mode auto --settings "; check "sub: agy from config" $?
 
 # 10. Without a config, --agent sub exits 2 and starts nothing.
 setup
@@ -134,6 +143,13 @@ err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
 [ $? -eq 1 ]; check "agy: trust dialog -> exit 1" $?
 grep -q 'agy is asking to trust' <<< "$err"; check "agy: trust dialog message" $?
 grep -qF "cd $HERDR_TASKS_ROOT && agy" <<< "$err"; check "agy: trust dialog says how to trust" $?
+
+# 12c. An agent whose last turn ended reports done, not idle; that is also ready for input.
+setup
+export FAKE_WAIT_STATE=done
+bash "$scripts/start-agent.sh" p1 t-a --agent agy --continue > /dev/null 2>&1
+check "done counts as ready" $?
+unset FAKE_WAIT_STATE
 
 # 13. start-claude-agent.sh keeps its interface and starts claude.
 setup

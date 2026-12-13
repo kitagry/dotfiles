@@ -252,7 +252,9 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 ```
 
 - `start-agent.sh <pane> <name> [--agent claude|codex|agy|sub] [--continue] [-- <args>...]`。既定は claude (`start-claude-agent.sh` はこれの `--agent claude`)。`sub` は config の `sub_agent` に読み替え、無ければ exit 2
-- 承認は「作業ディレクトリへの書き込みとネットワークは許可、サンドボックスの外に出るときだけ聞く」で起動する: codex は `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request`、agy は `--mode auto`。`--` の後ろに自分で sandbox / 承認 / mode を渡すと既定は付かない。聞かれたら tab で止まるので、read-pane.sh で気づいたら人間に回す
+- 承認は「作業ディレクトリへの書き込みとネットワークは許可、サンドボックスの外に出るときだけ聞く」で起動する: codex は `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request`、agy は `--mode auto`。agy は報告と書き留め (`task-report.sh` / `note.sh`) だけを、その起動の間だけ許可する (`--settings`。`~/.gemini` は書き換えない。auto モードは他の agent の pane に送る報告を毎回聞くため)。agy への指示では、これらのスクリプトを `~/.claude/skills/herdr-task/scripts/task-report.sh` のパスで呼ばせる (許可はパスの前方一致)。`--` の後ろに自分で sandbox / 承認 / mode / `--settings` を渡すと既定は付かない。聞かれたら tab で止まり、herdr の状態が blocked になる (`task-list.sh` の `blocked=`)。read-pane.sh で中身を見て人間に回す
+- agy の auto モードは、作業ディレクトリの外への書き込み・`curl` も聞かずに通す (2026-12 の 1.5.30 で確認)。外に書かせたくないものは指示で禁じる
+- ターンを終えた agent の状態は idle ではなく done になることがある。どちらも入力を受け付ける
 - `--continue` は claude `--continue` / codex `resume --last` / agy `-c`
 - codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy はマシンごとに 1 回 `cd ~/tasks && agy` で trust してもらう
 - **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
@@ -332,7 +334,7 @@ repo 単体で完結する形にする:
 master がタスクの様子を見るとき:
 
 ```bash
-~/.claude/skills/herdr-task/scripts/task-list.sh                 # 全タスク: <task> <ws> coordinator=<状態> <repo tabs>
+~/.claude/skills/herdr-task/scripts/task-list.sh                 # 全タスク: <task> <ws> coordinator=<状態> <repo tabs> [blocked=<確認で止まっている tab>,...]
 ~/.claude/skills/herdr-task/scripts/task-reply.sh "$TASK"        # コーディネーターの状態と最新の返答
 ~/.claude/skills/herdr-task/scripts/task-ask.sh "$TASK" "<質問>"  # 質問して返答を待つ (既定 600 秒)
 ```
