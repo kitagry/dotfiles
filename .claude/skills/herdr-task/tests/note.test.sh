@@ -19,7 +19,10 @@ setup() {
   export NOTEBOOK_DIR="$tmp/notebook"
   mkdir -p "$NOTEBOOK_DIR"
   notes="$NOTEBOOK_DIR/notes/$(date +%F).md"
-  unset HERDR_TASK HERDR_PANE_ID HERDR_WORKSPACE_ID
+  unset HERDR_TASK HERDR_TASK_DIR HERDR_PANE_ID HERDR_WORKSPACE_ID
+  # The task is derived from the workspace label when HERDR_TASK is lost; keep that off the real ~/tasks.
+  export HERDR_TASKS_ROOT="$tmp/tasks"
+  mkdir -p "$HERDR_TASKS_ROOT"
   mkdir -p "$tmp/bin" "$tmp/cwd/some-repo"
   cat > "$tmp/bin/herdr" <<'FAKE'
 #!/usr/bin/env bash
@@ -67,6 +70,13 @@ setup
 HERDR_TASK=t1 HERDR_WORKSPACE_ID=w1 HERDR_PANE_ID=w1:p1 bash "$script" "x" > /dev/null 2>&1
 grep -q '{src: inferred, task: t1, tab: task, state: waiting}$' "$notes" 2>/dev/null
 check "coordinator: tab: task" $?
+
+# 2b. HERDR_TASK lost (herdr restored the session): the task comes from the workspace label.
+setup
+mkdir -p "$HERDR_TASKS_ROOT/t1"
+HERDR_WORKSPACE_ID=w1 HERDR_PANE_ID=w1:p2 bash "$script" "x" > /dev/null 2>&1
+grep -q "{src: inferred, task: t1, tab: 'bqls#671', state: waiting}$" "$notes" 2>/dev/null
+check "HERDR_TASK lost: task from the workspace label" $?
 
 # 3. From the master workspace (outside a task).
 setup

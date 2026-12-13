@@ -11,7 +11,7 @@
 #
 # Line format: - HH:MM <text> {src: said|inferred, task: <task>, tab: <tab>, state: waiting|applied[, repo: owner/repo]}
 # The trailing {...} is a YAML flow mapping. Where it was written from:
-#   in a task:          task: <HERDR_TASK>, tab: <tab label> ("task" for the coordinator)
+#   in a task:          task: <current_task (lib.sh)>, tab: <tab label> ("task" for the coordinator)
 #   master workspace:   task: master, tab: master
 #   anywhere else:      task: none, tab: <basename of cwd>
 #
@@ -65,19 +65,12 @@ if [ ! -d "$notebook" ]; then
   exit 1
 fi
 
-workspace_label() {
-  herdr workspace list \
-    | jq -r --arg w "$HERDR_WORKSPACE_ID" '.result.workspaces[] | select(.workspace_id == $w) | .label' \
-    | head -1
-}
-
 task="" tab=""
-if [ -n "${HERDR_TASK:-}" ]; then
-  task="$HERDR_TASK"
+if task=$(current_task); then
   if [ -n "${HERDR_WORKSPACE_ID:-}" ] && [ -n "${HERDR_PANE_ID:-}" ]; then
     tab=$(pane_tab_label "$HERDR_WORKSPACE_ID" "$HERDR_PANE_ID" 2> /dev/null || true)
   fi
-elif [ -n "${HERDR_WORKSPACE_ID:-}" ] && [ "$(workspace_label 2> /dev/null || true)" = master ]; then
+elif [ -n "${HERDR_WORKSPACE_ID:-}" ] && [ "$(workspace_label "$HERDR_WORKSPACE_ID" 2> /dev/null || true)" = master ]; then
   task=master
   tab=master
 else
