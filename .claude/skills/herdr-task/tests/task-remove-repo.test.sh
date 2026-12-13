@@ -14,7 +14,9 @@ trap 'rm -rf "${tmps[@]}"' EXIT
 setup() {
   tmp=$(mktemp -d)
   tmps+=("$tmp")
-  export HERDR_TASKS_ROOT="$tmp/tasks"
+  # HOME too: removing a worktree also edits agy's settings under $HOME.
+  export HERDR_TASKS_ROOT="$tmp/tasks" HOME="$tmp/home"
+  mkdir -p "$HOME/.gemini/antigravity-cli"
   export FAKE_HERDR_LOG="$tmp/herdr.log"
   : > "$FAKE_HERDR_LOG"
   mkdir -p "$tmp/bin" "$HERDR_TASKS_ROOT/t1"
@@ -92,5 +94,12 @@ bash "$script" t1 example-123 --force > /dev/null 2>&1
 check "no workspace: exit 0" $?
 [ ! -e "$HERDR_TASKS_ROOT/t1/example-123" ]; check "no workspace: worktree removed" $?
 grep -q '^- `example#123`' <(sed -n '/## Done/,$p' "$HERDR_TASKS_ROOT/t1/TASK.md"); check "no workspace: TASK.md moved to Done" $?
+
+# 7. The removed worktree's entry leaves agy's trustedWorkspaces; other entries stay.
+setup
+printf '{"model":"m","trustedWorkspaces":["/a","%s"]}\n' "$HERDR_TASKS_ROOT/t1/plain" > "$HOME/.gemini/antigravity-cli/settings.json"
+bash "$script" t1 plain --force > /dev/null 2>&1
+check "agy untrust: exit 0" $?
+[ "$(jq -c . "$HOME/.gemini/antigravity-cli/settings.json")" = '{"model":"m","trustedWorkspaces":["/a"]}' ]; check "agy untrust: entry removed" $?
 
 exit "$fails"

@@ -170,7 +170,7 @@ fi
 
 # A trust dialog never reports idle (agy's reports blocked). For claude,
 # task-create.sh / task-add-repo.sh only allow trusted paths, so seeing it means
-# the pane's cwd is outside them; agy keeps its own list of trusted folders.
+# the pane's cwd is outside them; agy trusts each folder on its own.
 # Fail fast instead of waiting out the timeout. Not answered automatically:
 # accepting trust is the user's call.
 case "$agent" in
@@ -179,15 +179,27 @@ case "$agent" in
   *) trust_text="" ;;
 esac
 for _ in $(seq 1 30); do
-  if [ -n "$trust_text" ] && "$script_dir/read-pane.sh" "$pane_id" | grep -qF "$trust_text"; then
+  # The visible screen, not the recent rows: a dialog drawn at the top of a tall
+  # new pane is on screen but outside the last rows of recent output.
+  if [ -n "$trust_text" ] && herdr pane read "$pane_id" --source visible 2>/dev/null | grep -qF "$trust_text"; then
     echo "ERROR: $agent is asking to trust the pane's directory; answer it in the pane" >&2
     if [ "$agent" = agy ]; then
-      echo "  To stop it for every task, trust the tasks root once: cd $(tasks_root) && agy" >&2
+      # Checked with agy 1.5.30: trusting a parent such as the tasks root does not cover it.
+      echo "  agy keeps trust per folder. task-add-repo.sh / task-adopt.sh --agent agy add a trusted repo's worktree" >&2
+      echo "  for you; otherwise the human answers it once per folder" >&2
     fi
     exit 1
   fi
   # done (a turn ended, e.g. after --continue) is at the input prompt too.
   if herdr agent wait "$pane_id" --until idle --until done --timeout 2000 > /dev/null 2>&1; then
+    # agy rewrites its settings file while it runs; if it wrote back a copy
+    # older than the entry task-add-repo.sh added, the next start asks again.
+    if [ "$agent" = agy ] && [ -f "$(agy_settings_file)" ]; then
+      cwd=$(herdr pane get "$pane_id" 2> /dev/null | jq -r '.result.pane.cwd // empty')
+      if [ -n "$cwd" ] && ! agy_is_trusted "$cwd"; then
+        echo "WARN: $cwd is no longer in agy's trustedWorkspaces ($(agy_settings_file)); the next agy start there will ask again" >&2
+      fi
+    fi
     exit 0
   fi
 done

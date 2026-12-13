@@ -199,7 +199,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--
 すでに作業中のディレクトリ (repo 本体の checkout、別の場所にある linked worktree、git でないメモのディレクトリなど) を、そのままタスクの tab にしたいとき:
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR" [LABEL])"
+eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR" [LABEL] [--agent A])"
 # => TAB_ID / PANE_ID
 ```
 
@@ -256,7 +256,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - agy の auto モードは、作業ディレクトリの外への書き込み・`curl` も聞かずに通す (2026-12 の 1.5.30 で確認)。外に書かせたくないものは指示で禁じる
 - ターンを終えた agent の状態は idle ではなく done になることがある。どちらも入力を受け付ける
 - `--continue` は claude `--continue` / codex `resume --last` / agy `-c`
-- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy はマシンごとに 1 回 `cd ~/tasks && agy` で trust してもらう
+- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy の trust はフォルダごとで、親 (`~/tasks`) を trust しても子には効かない (1.5.30 で確認)。そこで `task-add-repo.sh` / `task-adopt.sh` に `--agent agy` (`sub` が agy になる場合も) を渡すと、元の repo (adopt ならそのパス。linked worktree なら main repo) が agy で trust 済みか、Claude で自分自身か `~/tasks` の外の祖先 (ghq のディレクトリなど) で trust 済みなら、worktree を agy の `~/.gemini/antigravity-cli/settings.json` の `trustedWorkspaces` に足す (人間が認めた「trust は人間が判断する」の例外)。`~/tasks` (やその上の `$HOME`) の trust でたどれるだけなら足さない (worktree を置くための便宜で、中身を人間が見たわけではないため)。足さなかったとき・ファイルが無い・JSON が壊れているときは NOTE / WARN が出るので、人間に pane で答えてもらう。`task-remove-repo.sh` / `task-close.sh` は消した worktree の項目を外す (adopt したパスの項目は残す)。起動中の agy が設定を書き戻して項目を消すことがあるので、`start-agent.sh` は agy の起動後に項目が残っているかを確かめ、消えていたら WARN を出す
 - **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
 
 **使い分け** (コーディネーターが作業の種類で決める。迷ったら Claude):
@@ -265,10 +265,13 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 |---|---|
 | Claude | 実装・設計・日本語の文章 (記事以外) |
 | codex | CI / テストの失敗を回すデバッグ、PR のセカンドオピニオンのレビュー |
-| agy (Gemini) | **ブログ・解説記事の執筆 (本文も。Gemini 4 Neon が第一候補)**、最新情報の下調べ、記事の下調べと構成、画像・PDF (最大 1,000 ページ)・動画・音声をそのまま読む作業、ログ解析や大量ファイルの下調べのような安く速く回す軽い作業 (Gemini 4 Hydrogen / 3.5 Flash) |
+| agy (Gemini) | (push・破壊的な操作はさせない。下の注意) **ブログ・解説記事の執筆 (本文も。Gemini 4 Neon が第一候補)**、最新情報の下調べ、記事の下調べと構成、画像・PDF (最大 1,000 ページ)・動画・音声をそのまま読む作業、ログ解析や大量ファイルの下調べのような安く速く回す軽い作業 (Gemini 4 Hydrogen / 3.5 Flash) |
+
+agy の sandbox が動かないマシンがある (NixOS、[dotfiles#75](https://github.com/kitagry/dotfiles/issues/75))。auto モードでは聞かれずに sandbox の外で走るので、直るまで agy の tab は下調べ・記事・資料読みに限り、push や破壊的な操作は Claude の tab でする。
 
 agy への指示に必ず入れること:
 
+- push・破壊的な操作 (`git push`、`rm -rf`、worktree の外への書き込みなど) をしない。必要になったら止まって報告する (上の sandbox の注意。auto モードでは聞かれずに通る)
 - Gemini 4 の知識は 2026-03 まで。調べ物は Google 検索を使う前提で書く (「Web 検索で調べて、出典 URL と日付を付けて」)
 - 記事の字数は**上限**として書く (「6,000 字以内。超えたら削って」)。Neon は指示より長く書く (4,000〜6,000 字の指示で約 10,600 字だった)
 - 記事のコード例は必ずコンパイル / 実行して確かめさせる
@@ -285,7 +288,7 @@ agy への指示に必ず入れること:
    ~/.claude/skills/herdr-task/scripts/review-pane.sh close "$REVIEW_PANE_ID"
    ```
 
-3. agy の tab は下調べ・資料読み・執筆が中心でコードの PR を作らない想定。作るなら 2 を通す
+3. agy の tab は push しないのでコードの PR を作らない。agy が書いた変更を PR にするなら、2 の Claude に `/code-review high --fix` の後の commit + push と PR 作成まで頼む
 
 #### コーディネーターへの指示
 
