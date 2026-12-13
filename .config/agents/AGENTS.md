@@ -50,9 +50,9 @@ Google Drive / Sheets / Docs / Gmail / Calendar / Slides 等のGoogle Workspace�
 
 ## herdr-task の実装担当として動くとき
 
-`herdr-task` skill のタスク (`~/tasks/<task>/` の下の repo の tab) で動く agent は実装担当。構成・報告経路・スクリプトの詳細は skill を参照。
+`herdr-task` skill のタスク (`~/tasks/<task>/` の下の repo の tab) で動く agent は実装担当。構成・報告経路・スクリプトの詳細は skill (`~/.claude/skills/herdr-task/SKILL.md`。skill の一覧に無い agent はこのファイルを直接読む) を参照。
 
-- 渡された指示を実装し、PR 作成 → レビュー対応 → デプロイ検証まで一貫して担当する。節目は `task-report.sh` でコーディネーターに報告する
+- 渡された指示を実装し、PR 作成 → レビュー対応 → デプロイ検証まで一貫して担当する。節目は `~/.claude/skills/herdr-task/scripts/task-report.sh` でコーディネーターに報告する
 - 作業中にスコープ外の問題を見つけたら、含めるかユーザーに確認する。含めない場合は **自分で新 issue を作って報告する**
 - レビュー監視・自動修正・QA 検証にはプロジェクトごとに用意された skill (レビュー対応 skill、QA 動作確認 skill 等) を利用する
 - 着手前に repo の心得 `~/notebook/repos/<owner>__<repo>.md` (あれば) を自分で読んで従う。Claude Code はセッションの頭に hook で渡されるが、hook の無い agent は自分で読む

@@ -68,7 +68,7 @@ fi
 
 bash "${DOT_DIRECTORY}/setup_git_signing.sh"
 
-# Rules and the herdr-task skill for codex / agy. A path it leaves alone is reported as a WARN;
+# Rules for codex / agy, and the herdr-task skill for codex. A path it leaves alone is reported as a WARN;
 # that must not stop the rest of install.
 bash "${DOT_DIRECTORY}/setup_agent_links.sh" || echo "WARN: some agent links were not made (see above)" >&2
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Gives codex and agy (antigravity-cli) the same rules and herdr-task skill as Claude Code.
-# .config/agents/AGENTS.md holds the rules every agent follows (CLAUDE.shared.md imports it for
-# Claude), so these are symlinks to it rather than copies:
-#   ~/.codex/AGENTS.md, ~/.gemini/config/AGENTS.md           -> .config/agents/AGENTS.md
-#   ~/.codex/skills/herdr-task, ~/.gemini/config/skills/herdr-task -> .claude/skills/herdr-task
+# Gives codex and agy (antigravity-cli) the same rules as Claude Code, and codex the herdr-task
+# skill. .config/agents/AGENTS.md holds the rules every agent follows (CLAUDE.shared.md imports
+# it for Claude), so these are symlinks to it rather than copies:
+#   ~/.codex/AGENTS.md, ~/.gemini/config/AGENTS.md -> .config/agents/AGENTS.md
+#   ~/.codex/skills/herdr-task                     -> .claude/skills/herdr-task
+# agy gets no skill link: it does not list a skill whose directory is a symlink, and it reads
+# ~/.claude/skills/herdr-task/SKILL.md directly when the rules point it there.
 #
 # A path that already holds something else (the user's own file, a live symlink elsewhere) is
 # left alone with a WARN, the other links are still made, and the script exits 1 at the end.
@@ -37,6 +39,5 @@ link() { # <target> <link path>
 link "$rules" "$HOME/.codex/AGENTS.md"
 link "$rules" "$HOME/.gemini/config/AGENTS.md"
 link "$skill" "$HOME/.codex/skills/herdr-task"
-link "$skill" "$HOME/.gemini/config/skills/herdr-task"
 
 exit "$failed"

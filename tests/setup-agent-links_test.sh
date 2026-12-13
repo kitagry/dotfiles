@@ -29,7 +29,6 @@ links=(
   ".codex/AGENTS.md $rules"
   ".gemini/config/AGENTS.md $rules"
   ".codex/skills/herdr-task $skill"
-  ".gemini/config/skills/herdr-task $skill"
 )
 
 run() { # <home>; sets $code and $err
@@ -52,6 +51,9 @@ run "$h"
 check "fresh: exit 0" "$code"
 all_linked "$h"; check "fresh: all links point into the repo" $?
 [ -f "$h/.codex/skills/herdr-task/SKILL.md" ]; check "fresh: skill reachable through the link" $?
+# agy skips a symlinked skill dir and reads ~/.claude/skills itself, so it gets no skill link.
+[ ! -e "$h/.gemini/config/skills/herdr-task" ] && [ ! -L "$h/.gemini/config/skills/herdr-task" ]
+check "fresh: no agy skill link" $?
 
 # 2. Running again changes nothing and still succeeds.
 run "$h"
@@ -60,18 +62,18 @@ all_linked "$h"; check "rerun: links kept" $?
 
 # 3. Something else at a link path: left alone with a WARN, the other links are made, exit 1.
 h="$T/taken"
-mkdir -p "$h/.codex" "$h/.gemini/config/skills"
+mkdir -p "$h/.codex" "$h/.gemini/config"
 echo "my own rules" > "$h/.codex/AGENTS.md"
 mkdir -p "$T/elsewhere"
-ln -s "$T/elsewhere" "$h/.gemini/config/skills/herdr-task"
+ln -s "$T/elsewhere" "$h/.gemini/config/AGENTS.md"
 run "$h"
 [ "$code" -eq 1 ]; check "taken: exit 1" $?
 [ "$(cat "$h/.codex/AGENTS.md")" = "my own rules" ] && [ ! -L "$h/.codex/AGENTS.md" ]; check "taken: file kept" $?
-[ "$(readlink "$h/.gemini/config/skills/herdr-task")" = "$T/elsewhere" ]; check "taken: other live symlink kept" $?
+[ "$(readlink "$h/.gemini/config/AGENTS.md")" = "$T/elsewhere" ]; check "taken: other live symlink kept" $?
 grep -q "WARN.*$h/.codex/AGENTS.md" <<< "$err"; check "taken: WARN names the file" $?
-grep -q "WARN.*$h/.gemini/config/skills/herdr-task" <<< "$err"; check "taken: WARN names the symlink" $?
-[ "$(readlink "$h/.gemini/config/AGENTS.md")" = "$rules" ] && [ "$(readlink "$h/.codex/skills/herdr-task")" = "$skill" ]
-check "taken: the free links are still made" $?
+grep -q "WARN.*$h/.gemini/config/AGENTS.md" <<< "$err"; check "taken: WARN names the symlink" $?
+[ "$(readlink "$h/.codex/skills/herdr-task")" = "$skill" ]
+check "taken: the free link is still made" $?
 
 # 4. A dangling symlink (e.g. into a removed worktree) is replaced, not reported.
 h="$T/dangling"
