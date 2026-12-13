@@ -1,7 +1,7 @@
 ---
 name: herdr-task
 description: タスク単位で herdr workspace を作り、関係する repo の git worktree を tab として並べ、コーディネーター Claude と各 repo の実装 Claude を起動して指示を投げるスキル。「タスクを始めて」「bqls と bqls.nvim をまたいで〜」「複数 repo で〜」「worktree で並列に作業させて」「delegate して」などのリクエスト時、または /herdr-task で起動する。repo が1つだけのタスクにも使う。
-allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*)
+allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*)
 ---
 
 # Task workspace on herdr
@@ -132,6 +132,14 @@ printf '%s\n' "$now" > "$STATE"
 
 `~/.claude.json` をスクリプトで書き換えて trust しない。起動中の Claude セッションも同じファイルを書き換えているので、上書きし合う。
 
+**herdr の integration**: herdr は agent ごとの integration (hook) で working / idle を知る。無いと `start-agent.sh` / `send-instruction.sh` が状態を確かめられない。マシンごとに 1 回 (herdr を上げて `herdr integration status` が outdated になったときも):
+
+```bash
+~/.claude/skills/herdr-task/scripts/install-integrations.sh [--dry-run]
+```
+
+- claude と、そのマシンのサブの agent (下の「サブの agent」) の分だけ入れる。claude は使い捨ての HOME に install して hook 本体だけ `~/.claude/hooks` にコピーする。`herdr integration install claude` をそのまま実行しない (dotfiles の `~/.claude/settings.json` に絶対パスの SessionStart hook を足し、二重に走る)。新しい版が settings.json に無い hook を求めたら、足す中身を出して止まるので、dotfiles の settings.json に `$HOME` の形で足す
+
 `htask` (herdr-task の Go のコマンド。dotfiles の mise config に入っている) が必須。`task-add-repo.sh` / `task-adopt.sh` / `task-remove-repo.sh` / `task-close.sh` は TASK.md を `htask taskmd` で書き換えるので、htask が無い・`lib.sh` の `HTASK_MIN_VERSION` より古いと何もせずに止まって案内を出す。`mise up github:kitagry/htask` で入れる (release から 24 時間は mise の minimum_release_age で入らないので、そのときは `mise install github:kitagry/htask@<版>`)。
 
 ACTIONS.md の右 pane (`scripts/actions-view.sh`) は `yourturn` (ACTIONS.md の TUI ビューア。dotfiles の mise config に入っている) があればそれを起動する。項目を開く・リンクを開く・`R` で返事する、ができる。`R` の返事は yourturn に同梱の `contrib/herdr/yourturn-reply.sh` (yourturn の実体の隣にある) に渡され、`~/tasks/.inbox` に追記される (master が拾ってタスクに渡す)。返事のコマンドは `--reply-cmd` ではなく環境変数 `YOURTURN_REPLY_CMD` で渡す (v0.1.0 は知らないフラグで落ちるが、環境変数は無視するのでバージョンを見なくてよい)。自分で `YOURTURN_REPLY_CMD` を設定していればそちらが使われる。v0.2.0 より前の yourturn や同梱スクリプトが見つからないときは `R` だけ使えない。`[interval]` は yourturn では使わない (ファイルの変更で描き直す)。
@@ -169,7 +177,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-create.sh "$TASK")"
 ```
 
 - TASK.md と ACTIONS.md の雛形を作り、tab "task" を左右に分割する。右 (幅 35%、pane の label は `ACTIONS`) で `actions-view.sh ACTIONS.md` (yourturn があれば yourturn) を動かし、focus は奪わない。分割や actions-view.sh の起動に失敗しても WARN を出して続行する。`PANE_ID` はこれまでどおり左のコーディネーターの pane
-- tab "task" ではコーディネーターの Claude (agent 名 `<task>-task`) まで起動される。起動に失敗しても WARN を出して続行するので、その場合は手順 4 の `start-claude-agent.sh` で起動し直す
+- tab "task" ではコーディネーターの Claude (agent 名 `<task>-task`) まで起動される。起動に失敗しても WARN を出して続行するので、その場合は手順 4 の `start-agent.sh` で起動し直す
 - 同名のディレクトリか workspace が既にあれば exit 1 する。既存タスクに repo を足したいだけなら手順 2 から始める
 
 ### 2. repo を足す (repo ごとに繰り返す)
@@ -198,7 +206,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR"
 - `~/tasks/<task>/` には移動しない。Claude Code の会話履歴は cwd ごとに保存されるので、移動すると `claude --continue` で続きを再開できなくなるため
 - 取り込んだパスは `~/tasks/<task>/.adopted` に記録される。`task-status.sh` には `adopted:` 付きで表示され、`task-close.sh` は**削除しない** (tab を閉じるだけ)
 - そのパス (linked worktree なら main repo) が trust されていなければ exit 1 する
-- 前回の Claude の会話の続きから再開するなら、`start-claude-agent.sh "$PANE_ID" "$TASK-<label>" --continue`。ただし**同じディレクトリで古い Claude がまだ動いているなら、先にその workspace を閉じてから**起動する
+- 前回の Claude の会話の続きから再開するなら、`start-agent.sh "$PANE_ID" "$TASK-<label>" --continue` (サブの tab なら `--agent` も)。ただし**同じディレクトリで古い Claude がまだ動いているなら、先にその workspace を閉じてから**起動する
 
 ### 3. TASK.md の Goal を書く
 
@@ -219,21 +227,70 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR"
 repo の tab の Claude は、コーディネーターに起動・指示させるのが基本。master や自分で起動するときは:
 
 ```bash
-~/.claude/skills/herdr-task/scripts/start-claude-agent.sh "$PANE_ID" "$TASK-<tab label>"
+~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>"   # サブの agent なら --agent (下の「サブの agent」)
 ~/.claude/skills/herdr-task/scripts/send-instruction.sh "$PANE_ID" "$INSTRUCTION"
 ```
 
-- `start-claude-agent.sh <pane> <name> [--continue] [-- <claude の引数>...]`。`--` の後ろはそのまま claude に渡る (例: `... "$TASK-<label>" -- --model sonnet`、`--continue` と併用なら `--continue -- --model sonnet`)。未知の引数は usage を出して exit 2。`--mcp-config` / `--settings` は拒否される
+- `start-agent.sh <pane> <name> [--agent ...] [--continue] [-- <agent の引数>...]`。`--` の後ろはそのまま agent に渡る (例: `... "$TASK-<label>" -- --model sonnet`、`--continue` と併用なら `--continue -- --model sonnet`)。未知の引数は usage を出して exit 2。claude では `--mcp-config` / `--settings` は拒否される。`start-claude-agent.sh` は同じ引数で claude を起動する (前からの allow と手順のために残している)
 - agent 名は session 全体で一意である必要があるので `<task>-<tab label>` にする (例: `bqls-dry-run-command-task`、`bqls-dry-run-command-bqls`)
-- `start-claude-agent.sh` は idle になるまで待つ。trust ダイアログが出たら自動では答えず exit 1 する (trust するかどうかはユーザーが判断することなので)
+- `start-agent.sh` は idle になるまで待つ。trust ダイアログが出たら自動では答えず exit 1 する (trust するかどうかはユーザーが判断することなので)
 - `send-instruction.sh` は起動直後に入力が取りこぼされるケースを、画面に指示文が出ていないことを確かめた上で再送する。二重送信はしない
+
+### サブの agent (codex / agy)
+
+どのマシンも Claude がメイン (master・コーディネーター・実装担当の既定)。マシンごとにサブの agent を 1 つ、`~/.config/herdr-task/config` (dotfiles 管理外) に書く。会社 = codex、プライベート = agy:
+
+```
+sub_agent=agy
+```
+
+実装担当の tab をサブで動かすときは、起動に `--agent` を付ける。TASK.md にも残すため、`task-add-repo.sh` にも同じ `--agent` を渡す (`## Repos` の行に `(agent: agy)` が付く。`sub` はそのマシンの agent 名で書かれる。付いていない行は claude)。起動し直すときはその行の agent で起動する。`task-add-repo.sh` の前に作った tab をサブにしたなら、その行に手で `(agent: <名前>)` を書き足す:
+
+```bash
+eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --agent sub)"
+~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" --agent sub [-- <agent の引数>...]
+```
+
+- `start-agent.sh <pane> <name> [--agent claude|codex|agy|sub] [--continue] [-- <args>...]`。既定は claude (`start-claude-agent.sh` はこれの `--agent claude`)。`sub` は config の `sub_agent` に読み替え、無ければ exit 2
+- 承認は「作業ディレクトリへの書き込みとネットワークは許可、サンドボックスの外に出るときだけ聞く」で起動する: codex は `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request`、agy は `--mode auto`。`--` の後ろに自分で sandbox / 承認 / mode を渡すと既定は付かない。聞かれたら tab で止まるので、read-pane.sh で気づいたら人間に回す
+- `--continue` は claude `--continue` / codex `resume --last` / agy `-c`
+- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy はマシンごとに 1 回 `cd ~/tasks && agy` で trust してもらう
+- **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
+
+**使い分け** (コーディネーターが作業の種類で決める。迷ったら Claude):
+
+| agent | 回す作業 |
+|---|---|
+| Claude | 実装・設計・日本語の文章 (記事以外) |
+| codex | CI / テストの失敗を回すデバッグ、PR のセカンドオピニオンのレビュー |
+| agy (Gemini) | **ブログ・解説記事の執筆 (本文も。Gemini 4 Neon が第一候補)**、最新情報の下調べ、記事の下調べと構成、画像・PDF (最大 1,000 ページ)・動画・音声をそのまま読む作業、ログ解析や大量ファイルの下調べのような安く速く回す軽い作業 (Gemini 4 Hydrogen / 3.5 Flash) |
+
+agy への指示に必ず入れること:
+
+- Gemini 4 の知識は 2026-03 まで。調べ物は Google 検索を使う前提で書く (「Web 検索で調べて、出典 URL と日付を付けて」)
+- 記事の字数は**上限**として書く (「6,000 字以内。超えたら削って」)。Neon は指示より長く書く (4,000〜6,000 字の指示で約 10,600 字だった)
+- 記事のコード例は必ずコンパイル / 実行して確かめさせる
+
+**サブの tab のレビュー** (コミット / PR 前の `/code-review high --fix` は Claude の機能なので、Claude の目を必ず 1 回通す):
+
+1. codex の tab: codex 自身の `/review` で直させてから PR を作らせる
+2. コーディネーターが同じ tab を分けて Claude を一時的に起動し、`/code-review high --fix` を回す。終わったら閉じる:
+
+   ```bash
+   eval "$(~/.claude/skills/herdr-task/scripts/review-pane.sh open "$PANE_ID" "$TASK-<tab label>")"   # => REVIEW_PANE_ID
+   ~/.claude/skills/herdr-task/scripts/send-instruction.sh "$REVIEW_PANE_ID" "/code-review high --fix"
+   # 終わったら (read-pane.sh で確かめる) 直した分の commit + push もその Claude に頼み、閉じる
+   ~/.claude/skills/herdr-task/scripts/review-pane.sh close "$REVIEW_PANE_ID"
+   ```
+
+3. agy の tab は下調べ・資料読み・執筆が中心でコードの PR を作らない想定。作るなら 2 を通す
 
 #### コーディネーターへの指示
 
 ```
 タスク <TASK> のコーディネーターをお願いします。TASK.md を読んでください。
 
-- 各 repo の tab の Claude を herdr-task スキルの start-claude-agent.sh で起動し、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
+- 各 repo の tab の Claude を herdr-task スキルの start-agent.sh で起動し (サブの agent で動かす tab は --agent。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
 - repo をまたぐ決定事項 (インターフェイス、merge 順) と各 tab の状況 (PR、状態) は TASK.md に書いて。
 - 別の repo や issue が必要になったら task-add-repo.sh で足して。
 - [master] が付いたメッセージは master Claude 経由の人間の指示。付いていなければ人間がこの tab で直接話している。
@@ -318,7 +375,7 @@ tab を1つだけ片付ける (まとめタスクで issue の PR が merge さ�
 
 - **`herdr worktree create` でタスクの repo を足さない** — 別 workspace ができてしまい、タスクの tab に並ばない。必ず `task-add-repo.sh` を使う
 - **`task-add-repo.sh` の fetch を飛ばすような手作業の `git worktree add` をしない** — 他の session で merge された PR が origin/<base> に反映されず、古い base から派生する
-- **`start-claude-agent.sh` に `--mcp-config` / `--settings` を足さない** — pane の fish の `claude` wrapper が注入済みで、二重に渡すと Remote Control が効かなくなる
+- **claude の `start-agent.sh` / `start-claude-agent.sh` に `--mcp-config` / `--settings` を足さない** — pane の fish の `claude` wrapper が注入済みで、二重に渡すと Remote Control が効かなくなる
 - **`herdr agent send-keys` で指示を打って完了扱いにしない** — 送信確定も状態確認もしない。`send-instruction.sh` を使う
 - **`--focus` を付けない** — 呼び出し元の画面を奪わない
 - **`task-remove-repo.sh` / `task-close.sh` を確認なしで実行しない**
