@@ -179,7 +179,9 @@ case "$agent" in
   *) trust_text="" ;;
 esac
 for _ in $(seq 1 30); do
-  if [ -n "$trust_text" ] && "$script_dir/read-pane.sh" "$pane_id" | grep -qF "$trust_text"; then
+  # The visible screen, not the recent rows: a dialog drawn at the top of a tall
+  # new pane is on screen but outside the last rows of recent output.
+  if [ -n "$trust_text" ] && herdr pane read "$pane_id" --source visible 2>/dev/null | grep -qF "$trust_text"; then
     echo "ERROR: $agent is asking to trust the pane's directory; answer it in the pane" >&2
     if [ "$agent" = agy ]; then
       # Checked with agy 1.5.30: trusting a parent such as the tasks root does not cover it.

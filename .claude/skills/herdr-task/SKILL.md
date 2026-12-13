@@ -271,6 +271,7 @@ agy の sandbox が動かないマシンがある (NixOS、[dotfiles#75](https:/
 
 agy への指示に必ず入れること:
 
+- push・破壊的な操作 (`git push`、`rm -rf`、worktree の外への書き込みなど) をしない。必要になったら止まって報告する (上の sandbox の注意。auto モードでは聞かれずに通る)
 - Gemini 4 の知識は 2026-03 まで。調べ物は Google 検索を使う前提で書く (「Web 検索で調べて、出典 URL と日付を付けて」)
 - 記事の字数は**上限**として書く (「6,000 字以内。超えたら削って」)。Neon は指示より長く書く (4,000〜6,000 字の指示で約 10,600 字だった)
 - 記事のコード例は必ずコンパイル / 実行して確かめさせる
@@ -287,7 +288,7 @@ agy への指示に必ず入れること:
    ~/.claude/skills/herdr-task/scripts/review-pane.sh close "$REVIEW_PANE_ID"
    ```
 
-3. agy の tab は下調べ・資料読み・執筆が中心でコードの PR を作らない想定。作るなら 2 を通す
+3. agy の tab は push しないのでコードの PR を作らない。agy が書いた変更を PR にするなら、2 の Claude に `/code-review high --fix` の後の commit + push と PR 作成まで頼む
 
 #### コーディネーターへの指示
 

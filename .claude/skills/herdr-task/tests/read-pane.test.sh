@@ -46,6 +46,12 @@ setup $'\n   \n' "Do you trust the contents of this project?"
 [ "$(bash "$script" p1 5)" = "Do you trust the contents of this project?" ]; check "blank recent: falls back to visible" $?
 grep -qx 'pane read p1 --source visible --lines 5' "$FAKE_HERDR_LOG"; check "blank recent: same line count" $?
 
+# 2b. If the visible read fails, the blank recent read is kept rather than failing.
+setup $'\n   \n' "unused"
+sed -i 's/--source visible "\*) printf .*;;/--source visible "*) exit 1 ;;/' "$tmp/bin/herdr"
+out=$(bash "$script" p1 5); rc=$?
+[ "$rc" -eq 0 ] && ! grep -q '[^[:space:]]' <<< "$out"; check "blank recent + visible fails: blank, exit 0" $?
+
 # 3. An agent name still works through herdr agent read.
 setup "x" "y"
 [ "$(bash "$script" some-agent)" = "agent screen" ]; check "agent name: agent read" $?

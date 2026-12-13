@@ -146,6 +146,7 @@ err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
 [ $? -eq 1 ]; check "agy: trust dialog -> exit 1" $?
 grep -q 'agy is asking to trust' <<< "$err"; check "agy: trust dialog message" $?
 grep -q 'each new worktree asks once' <<< "$err"; check "agy: trust dialog says it is per folder" $?
+grep -q '^pane read p1 --source visible' "$FAKE_HERDR_LOG"; check "agy: trust check reads the visible screen" $?
 
 # 12c. An agent whose last turn ended reports done, not idle; that is also ready for input.
 setup
