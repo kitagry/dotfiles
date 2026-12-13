@@ -58,34 +58,72 @@ agy_is_trusted() { # <path>
   jq -e --arg p "$1" 'any(.trustedWorkspaces[]?; . == $p)' "$(agy_settings_file)" > /dev/null 2>&1
 }
 
-# Adds <path> to agy's trustedWorkspaces so a new agy tab starts without the
-# trust dialog. The human allowed this only for paths already trusted by
-# Claude; callers check that. agy rewrites the file itself
-# while it runs, so it is read right before the write, written to a temp file
-# beside it and renamed over it, keeping every other entry and setting. A
-# missing or unparsable file is left alone with a WARN: the tab still works,
-# agy just asks.
-agy_trust_path() { # <path>
+# Succeeds if the human may be spared agy's trust dialog for <path> (a task
+# worktree or an adopted dir): its repo (the main repo of a linked worktree)
+# is trusted by agy, or by Claude either itself or through an ancestor that
+# neither contains nor sits inside the tasks root (a ghq dir, say). Claude's
+# trust of the tasks root, or of $HOME above it, is only a convenience for
+# placing worktrees there; nobody looked at what lands inside.
+agy_trust_allowed() { # <path>
+  local src common root a
+  src=$(abs_path "$1") || return 1
+  common=$(git -C "$src" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || true)
+  if [ -n "$common" ] && [ "$(basename "$common")" = ".git" ]; then
+    src=$(dirname "$common")
+  fi
+  agy_is_trusted "$src" && return 0
+  root=$(abs_path "$(tasks_root)") || return 1
+  a="$src"
+  while :; do
+    if jq -e --arg p "$a" '.projects[$p].hasTrustDialogAccepted == true' "$HOME/.claude.json" > /dev/null 2>&1; then
+      [ "$a" = "$src" ] && return 0
+      path_within "$a" "$root" || path_within "$root" "$a" || return 0
+    fi
+    [ "$a" = / ] && return 1
+    a=$(dirname "$a")
+  done
+}
+
+# Succeeds if <path> is <dir> or inside it.
+path_within() { # <path> <dir>
+  [ "$1" = "$2" ] || [ "$2" = / ] || case "$1" in "$2"/*) true ;; *) false ;; esac
+}
+
+# Rewrites agy's settings file with the jq <filter> (given $p = <path>). agy
+# rewrites the file itself while it runs, so it is read right before the
+# write, written to a temp file beside it and renamed over it; the filter
+# keeps every other entry and setting. Returns 1 when the file is missing, a
+# symlink, not a JSON object, or the write fails, and leaves it alone.
+agy_settings_update() { # <filter> <path>
   local f tmp
   f=$(agy_settings_file)
-  if [ ! -f "$f" ] || [ -L "$f" ]; then
-    echo "WARN: $f is missing or a symlink; agy will ask to trust $1 in the pane" >&2
-    return 0
-  fi
-  if ! jq -e 'type == "object"' "$f" > /dev/null 2>&1; then
-    echo "WARN: $f is not a JSON object; agy will ask to trust $1 in the pane" >&2
-    return 0
-  fi
-  agy_is_trusted "$1" && return 0
-  tmp=$(mktemp "$f.XXXXXX") || return 0
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  jq -e 'type == "object"' "$f" > /dev/null 2>&1 || return 1
+  tmp=$(mktemp "$f.XXXXXX") || return 1
   # cp -p first so the rename keeps the file's mode; jq then overwrites the content.
-  if cp -p "$f" "$tmp" \
-    && jq --arg p "$1" '.trustedWorkspaces = ((.trustedWorkspaces // []) + [$p])' "$f" > "$tmp" \
-    && mv "$tmp" "$f"; then
+  if cp -p "$f" "$tmp" && jq --arg p "$2" "$1" "$f" > "$tmp" && mv "$tmp" "$f"; then
     return 0
   fi
   rm -f "$tmp"
-  echo "WARN: could not add $1 to $f; agy will ask to trust it in the pane" >&2
+  return 1
+}
+
+# Adds <path> to agy's trustedWorkspaces so a new agy tab starts without the
+# trust dialog. The human allowed this only when agy_trust_allowed; callers
+# check that. On failure the tab still works and agy just asks, so it only warns.
+agy_trust_path() { # <path>
+  agy_is_trusted "$1" && return 0
+  agy_settings_update '.trustedWorkspaces = ((.trustedWorkspaces // []) + [$p])' "$1" \
+    || echo "WARN: could not add $1 to agy's trustedWorkspaces ($(agy_settings_file)); agy will ask to trust it in the pane" >&2
+}
+
+# Drops <path> from agy's trustedWorkspaces once its worktree is removed, so a
+# later worktree at the same path is not trusted by accident. Quietly does
+# nothing when it is not there or the file can't be read.
+agy_untrust_path() { # <path>
+  agy_is_trusted "$1" || return 0
+  agy_settings_update '.trustedWorkspaces |= map(select(. != $p))' "$1" \
+    || echo "WARN: could not remove $1 from agy's trustedWorkspaces ($(agy_settings_file))" >&2
 }
 
 # Resolves an --agent value (claude, codex, agy, or sub for the machine's sub

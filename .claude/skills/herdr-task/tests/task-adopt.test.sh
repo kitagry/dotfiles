@@ -63,6 +63,15 @@ bash "$script" t1 "$tmp/work" > /dev/null 2>&1
 [ "$(trusted)" = "[]" ]; check "no agent: agy settings untouched" $?
 grep -q '(adopted, branch: `-`)$' "$HERDR_TASKS_ROOT/t1/TASK.md"; check "no agent: line unchanged" $?
 
+# 3b. A dir in the tasks root trusted by Claude only through the tasks root is not trusted for agy.
+setup
+mkdir -p "$HERDR_TASKS_ROOT/scratch/notes"
+jq -n --arg p "$HERDR_TASKS_ROOT" '{projects: {($p): {hasTrustDialogAccepted: true}}}' > "$HOME/.claude.json"
+err=$(bash "$script" t1 "$HERDR_TASKS_ROOT/scratch/notes" --agent agy 2>&1 > /dev/null)
+check "tasks-root trust only: exit 0" $?
+[ "$(trusted)" = "[]" ]; check "tasks-root trust only: not added for agy" $?
+grep -q 'answer .* in the pane' <<< "$err"; check "tasks-root trust only: says to answer in the pane" $?
+
 # 4. A bad --agent is an argument error.
 setup
 bash "$script" t1 "$tmp/work" --agent foo > /dev/null 2>&1

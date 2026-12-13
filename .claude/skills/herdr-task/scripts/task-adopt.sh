@@ -91,9 +91,14 @@ fi
 
 printf '%s\t%s\n' "$label" "$path" >> "$dir/.adopted"
 
-# Trusted by Claude (checked above), which the human accepted as enough for agy too.
+# The human accepted Claude's trust as enough for agy too, but not when it
+# comes only from the tasks root (see agy_trust_allowed).
 if [ "$agent" = agy ]; then
-  agy_trust_path "$path"
+  if agy_trust_allowed "$path"; then
+    agy_trust_path "$path"
+  else
+    echo "NOTE: $path is trusted by Claude only through the tasks root (or above); agy will ask to trust it, answer it in the pane" >&2
+  fi
 fi
 
 if [ -f "$dir/TASK.md" ]; then

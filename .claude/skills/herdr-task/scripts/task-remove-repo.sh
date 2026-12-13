@@ -85,6 +85,8 @@ if [ -n "$adopted_path" ]; then
 else
   repo_root=$(dirname "$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)")
   git -C "$repo_root" worktree remove --force "$wt"
+  # A later worktree at the same path must not inherit agy's trust.
+  agy_untrust_path "$wt"
 fi
 
 if [ -f "$dir/TASK.md" ]; then

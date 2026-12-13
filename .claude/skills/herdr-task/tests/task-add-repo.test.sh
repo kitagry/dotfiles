@@ -114,6 +114,17 @@ check "agy trust, broken JSON: exit 0" $?
 grep -q 'WARN.*agy' <<< "$err"; check "agy trust, broken JSON: WARN" $?
 [ "$(cat "$(agy_settings)")" = '{broken' ]; check "agy trust, broken JSON: untouched" $?
 
+# 8b. A repo trusted by Claude only through an ancestor of the tasks root is not trusted for agy;
+#     the human is told to answer agy in the pane.
+setup
+jq -n --arg p "$tmp" '{projects: {($p): {hasTrustDialogAccepted: true}}}' > "$HOME/.claude.json"
+mkdir -p "$(dirname "$(agy_settings)")"
+echo '{"trustedWorkspaces":[]}' > "$(agy_settings)"
+err=$(bash "$script" t1 "$tmp/repo" --base main --agent agy 2>&1 > /dev/null)
+check "agy trust via tasks-root ancestor: exit 0" $?
+[ "$(jq -c '.trustedWorkspaces' "$(agy_settings)")" = '[]' ]; check "agy trust via tasks-root ancestor: not added" $?
+grep -q 'answer .* in the pane' <<< "$err"; check "agy trust via tasks-root ancestor: says to answer in the pane" $?
+
 # 9. A claude tab leaves agy's settings alone.
 setup
 mkdir -p "$(dirname "$(agy_settings)")"
