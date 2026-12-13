@@ -170,7 +170,7 @@ fi
 
 # A trust dialog never reports idle (agy's reports blocked). For claude,
 # task-create.sh / task-add-repo.sh only allow trusted paths, so seeing it means
-# the pane's cwd is outside them; agy keeps its own list of trusted folders.
+# the pane's cwd is outside them; agy trusts each folder on its own.
 # Fail fast instead of waiting out the timeout. Not answered automatically:
 # accepting trust is the user's call.
 case "$agent" in
@@ -182,7 +182,8 @@ for _ in $(seq 1 30); do
   if [ -n "$trust_text" ] && "$script_dir/read-pane.sh" "$pane_id" | grep -qF "$trust_text"; then
     echo "ERROR: $agent is asking to trust the pane's directory; answer it in the pane" >&2
     if [ "$agent" = agy ]; then
-      echo "  To stop it for every task, trust the tasks root once: cd $(tasks_root) && agy" >&2
+      # Checked with agy 1.5.30: trusting a parent such as the tasks root does not cover it.
+      echo "  agy keeps trust per folder, so each new worktree asks once" >&2
     fi
     exit 1
   fi

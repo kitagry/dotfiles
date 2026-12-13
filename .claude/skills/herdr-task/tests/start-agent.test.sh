@@ -145,7 +145,7 @@ printf 'Do you trust the contents of this project?\n> Yes, I trust this folder\n
 err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
 [ $? -eq 1 ]; check "agy: trust dialog -> exit 1" $?
 grep -q 'agy is asking to trust' <<< "$err"; check "agy: trust dialog message" $?
-grep -qF "cd $HERDR_TASKS_ROOT && agy" <<< "$err"; check "agy: trust dialog says how to trust" $?
+grep -q 'each new worktree asks once' <<< "$err"; check "agy: trust dialog says it is per folder" $?
 
 # 12c. An agent whose last turn ended reports done, not idle; that is also ready for input.
 setup

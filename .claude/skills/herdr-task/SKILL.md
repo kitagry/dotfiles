@@ -256,7 +256,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - agy の auto モードは、作業ディレクトリの外への書き込み・`curl` も聞かずに通す (2026-12 の 1.5.30 で確認)。外に書かせたくないものは指示で禁じる
 - ターンを終えた agent の状態は idle ではなく done になることがある。どちらも入力を受け付ける
 - `--continue` は claude `--continue` / codex `resume --last` / agy `-c`
-- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy はマシンごとに 1 回 `cd ~/tasks && agy` で trust してもらう
+- codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy の trust はフォルダごとで、親 (`~/tasks`) を trust しても子には効かない (1.5.30 で確認)。新しい agy の tab は毎回、人間に pane で答えてもらう
 - **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
 
 **使い分け** (コーディネーターが作業の種類で決める。迷ったら Claude):
@@ -265,7 +265,9 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 |---|---|
 | Claude | 実装・設計・日本語の文章 (記事以外) |
 | codex | CI / テストの失敗を回すデバッグ、PR のセカンドオピニオンのレビュー |
-| agy (Gemini) | **ブログ・解説記事の執筆 (本文も。Gemini 4 Neon が第一候補)**、最新情報の下調べ、記事の下調べと構成、画像・PDF (最大 1,000 ページ)・動画・音声をそのまま読む作業、ログ解析や大量ファイルの下調べのような安く速く回す軽い作業 (Gemini 4 Hydrogen / 3.5 Flash) |
+| agy (Gemini) | (push・破壊的な操作はさせない。下の注意) **ブログ・解説記事の執筆 (本文も。Gemini 4 Neon が第一候補)**、最新情報の下調べ、記事の下調べと構成、画像・PDF (最大 1,000 ページ)・動画・音声をそのまま読む作業、ログ解析や大量ファイルの下調べのような安く速く回す軽い作業 (Gemini 4 Hydrogen / 3.5 Flash) |
+
+agy の sandbox が動かないマシンがある (NixOS、[dotfiles#75](https://github.com/kitagry/dotfiles/issues/75))。auto モードでは聞かれずに sandbox の外で走るので、直るまで agy の tab は下調べ・記事・資料読みに限り、push や破壊的な操作は Claude の tab でする。
 
 agy への指示に必ず入れること:
 

@@ -20,4 +20,9 @@ if ! out=$(herdr pane read "$pane" --lines "$lines" 2>&1); then
   # Not a pane id (pane_not_found): read it as an agent name instead.
   exec herdr agent read "$pane" --lines "$lines"
 fi
+# In a new pane whose TUI draws at the top of a tall screen (agy's trust
+# dialog), the last <lines> recent rows are all blank; the screen has the text.
+if ! printf '%s' "$out" | grep -q '[^[:space:]]'; then
+  out=$(herdr pane read "$pane" --source visible --lines "$lines")
+fi
 printf '%s\n' "$out"
