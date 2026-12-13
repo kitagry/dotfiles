@@ -22,7 +22,7 @@ printf '%s\n' "$*" >> "$FAKE_HERDR_LOG"
 case "$1 $2 $3" in
   "pane read p1")
     case " $* " in
-      *" --source visible "*) printf '%s\n' "$FAKE_VISIBLE" ;;
+      *" --source visible "*) [ -z "${FAKE_VISIBLE_FAIL:-}" ] || exit 1; printf '%s\n' "$FAKE_VISIBLE" ;;
       *) printf '%s\n' "$FAKE_RECENT" ;;
     esac ;;
   "pane read "*) echo '{"error":{"code":"pane_not_found"}}'; exit 1 ;;
@@ -48,8 +48,7 @@ grep -qx 'pane read p1 --source visible --lines 5' "$FAKE_HERDR_LOG"; check "bla
 
 # 2b. If the visible read fails, the blank recent read is kept rather than failing.
 setup $'\n   \n' "unused"
-sed -i 's/--source visible "\*) printf .*;;/--source visible "*) exit 1 ;;/' "$tmp/bin/herdr"
-out=$(bash "$script" p1 5); rc=$?
+out=$(FAKE_VISIBLE_FAIL=1 bash "$script" p1 5); rc=$?
 [ "$rc" -eq 0 ] && ! grep -q '[^[:space:]]' <<< "$out"; check "blank recent + visible fails: blank, exit 0" $?
 
 # 3. An agent name still works through herdr agent read.
