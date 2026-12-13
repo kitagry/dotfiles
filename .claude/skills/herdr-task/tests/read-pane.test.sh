@@ -44,7 +44,7 @@ setup "line a" "screen"
 # 2. When recent is only blank rows (agy's trust dialog in a new pane), the visible screen is read.
 setup $'\n   \n' "Do you trust the contents of this project?"
 [ "$(bash "$script" p1 5)" = "Do you trust the contents of this project?" ]; check "blank recent: falls back to visible" $?
-grep -qx 'pane read p1 --source visible --lines 5' "$FAKE_HERDR_LOG"; check "blank recent: same line count" $?
+grep -qx 'pane read p1 --source visible' "$FAKE_HERDR_LOG"; check "blank recent: whole screen, not the bottom rows" $?
 
 # 2b. If the visible read fails, the blank recent read is kept rather than failing.
 setup $'\n   \n' "unused"

@@ -54,12 +54,13 @@ agy_settings_file() {
 
 # Succeeds if <path> is in agy's trustedWorkspaces.
 agy_is_trusted() { # <path>
-  jq -e --arg p "$1" '(.trustedWorkspaces // []) | index($p) != null' "$(agy_settings_file)" > /dev/null 2>&1
+  # any(), not index(): index() on a string value matches a substring.
+  jq -e --arg p "$1" 'any(.trustedWorkspaces[]?; . == $p)' "$(agy_settings_file)" > /dev/null 2>&1
 }
 
 # Adds <path> to agy's trustedWorkspaces so a new agy tab starts without the
-# trust dialog. The human allowed this only for worktrees of repos already
-# trusted by Claude or agy; callers check that. agy rewrites the file itself
+# trust dialog. The human allowed this only for paths already trusted by
+# Claude; callers check that. agy rewrites the file itself
 # while it runs, so it is read right before the write, written to a temp file
 # beside it and renamed over it, keeping every other entry and setting. A
 # missing or unparsable file is left alone with a WARN: the tab still works,
