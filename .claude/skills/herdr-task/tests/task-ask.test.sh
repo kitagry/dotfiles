@@ -39,7 +39,7 @@ case "$1 $2" in
     printf '%s\n' "$4" >> "$FAKE_PROMPT_LOG"
     echo '{"result":{}}' ;;
   "agent wait") echo '{"result":{}}' ;;
-  "agent read") echo '' ;;
+  "pane read") echo '' ;;
   *) echo "fake herdr: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE

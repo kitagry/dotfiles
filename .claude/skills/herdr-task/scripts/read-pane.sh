@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Thin wrapper around `herdr agent read` to peek at a pane's recent output.
+# Thin wrapper around `herdr pane read` to peek at a pane's recent output.
+# Not `herdr agent read`: it returned nothing for an agy pane stuck at agy's
+# trust dialog (herdr 0.9.5), and the screen is what we need then.
 # Only used when the task flow hits a "did not go to working" fallback and we
 # need to inspect what the new Claude actually saw.
 #
 # Usage: read-pane.sh <pane_id> [lines=30]
+#   <pane_id> may also be an agent name, which `herdr agent read` used to take.
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
@@ -13,4 +16,8 @@ fi
 
 pane="$1"
 lines="${2:-30}"
-herdr agent read "$pane" --lines "$lines"
+if ! out=$(herdr pane read "$pane" --lines "$lines" 2>&1); then
+  # Not a pane id (pane_not_found): read it as an agent name instead.
+  exec herdr agent read "$pane" --lines "$lines"
+fi
+printf '%s\n' "$out"
