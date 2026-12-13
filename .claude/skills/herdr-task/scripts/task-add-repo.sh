@@ -2,13 +2,17 @@
 # Adds a git worktree of <repo> to the task and opens it as a new tab in the
 # task's herdr workspace.
 #
-# Usage: task-add-repo.sh <task> <repo> [--base B] [--branch BR] [--label L]
+# Usage: task-add-repo.sh <task> <repo> [--base B] [--branch BR] [--label L] [--agent A]
 #   <repo>    path to the repo (a linked worktree path is fine; its main repo is used)
 #   --base    branch to fork from, without "origin/". Default: the repo's origin/HEAD
 #   --branch  branch to create. Default: <task>, then <task>-2, -3, ...
 #   --label   tab label, e.g. "bqls#671". The worktree dir is the label with
 #             characters other than [A-Za-z0-9._-] replaced by "-".
 #             Default: <repo_name>, then <repo_name>-2, -3, ...
+#   --agent   the agent the tab will run (claude, codex, agy, or sub for this
+#             machine's sub agent). Recorded as "(agent: <agent>)" on the
+#             TASK.md line, with sub resolved, so a restart picks the same one.
+#             Nothing is recorded without it (claude). Does not start the agent.
 #
 # An explicit --branch / --label that already exists is an error rather than
 # getting a number appended: in a theme task the label names a specific issue.
@@ -18,7 +22,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <task> <repo> [--base B] [--branch BR] [--label L]" >&2
+  echo "usage: $0 <task> <repo> [--base B] [--branch BR] [--label L] [--agent A]" >&2
   exit 2
 }
 [ $# -ge 2 ] || usage
@@ -29,16 +33,23 @@ shift 2
 base=""
 want_branch=""
 want_label=""
+agent=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="${2:?}"; shift 2 ;;
     --branch) want_branch="${2:?}"; shift 2 ;;
     --label) want_label="${2:?}"; shift 2 ;;
+    --agent) agent="${2:?}"; shift 2 ;;
     *) usage ;;
   esac
 done
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
+agent_note=""
+if [ -n "$agent" ]; then
+  agent=$(resolve_agent "$agent") || exit 2
+  agent_note=" (agent: $agent)"
+fi
 # Before anything is changed: TASK.md is edited with htask at the end.
 require_htask || exit 1
 
@@ -132,7 +143,7 @@ if [ -z "$tab_id" ] || [ "$tab_id" = "null" ] || [ -z "$pane_id" ] || [ "$pane_i
 fi
 
 if [ -f "$dir/TASK.md" ]; then
-  append_repo_line "$dir/TASK.md" "- \`$label\`: $repo_root (branch: \`$branch\`, base: \`$base\`)"
+  append_repo_line "$dir/TASK.md" "- \`$label\`: $repo_root (branch: \`$branch\`, base: \`$base\`)$agent_note"
 fi
 
 report_repos "$ws_id"

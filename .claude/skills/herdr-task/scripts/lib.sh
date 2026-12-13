@@ -31,6 +31,43 @@ systemd_user_unit_dir() {
   printf '%s/systemd/user' "${XDG_CONFIG_HOME:-$HOME/.config}"
 }
 
+# Machine-local settings, outside dotfiles: which sub agent this machine has
+# (codex at work, agy at home) differs per machine.
+herdr_task_config() {
+  printf '%s/herdr-task/config' "${XDG_CONFIG_HOME:-$HOME/.config}"
+}
+
+# Prints the machine's sub agent (sub_agent=codex|agy in herdr_task_config).
+# Prints nothing when it is not set; validating the value is resolve_agent's job.
+sub_agent() {
+  local f
+  f=$(herdr_task_config)
+  [ -f "$f" ] || return 0
+  sed -n 's/^[[:space:]]*sub_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1
+}
+
+# Resolves an --agent value (claude, codex, agy, or sub for the machine's sub
+# agent) to the agent to run. Returns 2 with a message when it can't, so
+# callers can pass it on as an argument error.
+resolve_agent() { # <agent>
+  local a="$1"
+  if [ "$a" = sub ]; then
+    a=$(sub_agent)
+    if [ -z "$a" ]; then
+      echo "ERROR: no sub agent is set for this machine; put sub_agent=codex or sub_agent=agy in $(herdr_task_config)" >&2
+      return 2
+    fi
+    case "$a" in
+      codex|agy) ;;
+      *) echo "ERROR: sub_agent in $(herdr_task_config) must be codex or agy (got: $a)" >&2; return 2 ;;
+    esac
+  fi
+  case "$a" in
+    claude|codex|agy) printf '%s' "$a" ;;
+    *) echo "ERROR: --agent must be claude, codex, agy or sub (got: $a)" >&2; return 2 ;;
+  esac
+}
+
 # Oldest htask the scripts work with. htask only ever adds commands and flags,
 # so a newer one is fine (design: release htask first, then change the skill).
 # 0.5.0 brings `htask taskmd`, which edits TASK.md for the task-* scripts.
