@@ -147,11 +147,7 @@ fi
 # The human accepted Claude's trust as enough for agy too, but not when it
 # comes only from the tasks root (see agy_trust_allowed).
 if [ "$agent" = agy ]; then
-  if agy_trust_allowed "$wt_path"; then
-    agy_trust_path "$wt_path"
-  else
-    echo "NOTE: $wt_path is trusted by Claude only through the tasks root (or above); agy will ask to trust it, answer it in the pane" >&2
-  fi
+  agy_trust_if_allowed "$wt_path"
 fi
 
 if [ -f "$dir/TASK.md" ]; then

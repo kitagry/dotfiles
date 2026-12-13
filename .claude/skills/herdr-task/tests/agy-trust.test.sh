@@ -62,6 +62,11 @@ setup; trust "$tmp"
 setup; trust "$HERDR_TASKS_ROOT" "$HERDR_TASKS_ROOT/t1/notes"
 allowed "$HERDR_TASKS_ROOT/t1/notes"; check "itself trusted under the tasks root: allowed" $?
 
+# 5b. The tasks root or $HOME itself, trusted by Claude for convenience: not allowed.
+setup; trust "$HERDR_TASKS_ROOT" "$HOME"
+! allowed "$HERDR_TASKS_ROOT"; check "tasks root itself: not allowed" $?
+! allowed "$HOME"; check "HOME itself: not allowed" $?
+
 # 6. Trusted by agy (not Claude): allowed.
 setup
 echo "{\"trustedWorkspaces\":[\"$tmp/ghq/org/repo\"]}" > "$HOME/.gemini/antigravity-cli/settings.json"

@@ -63,9 +63,10 @@ agy_is_trusted() { # <path>
 # is trusted by agy, or by Claude either itself or through an ancestor that
 # neither contains nor sits inside the tasks root (a ghq dir, say). Claude's
 # trust of the tasks root, or of $HOME above it, is only a convenience for
-# placing worktrees there; nobody looked at what lands inside.
+# placing worktrees there; nobody looked at what lands inside. So the tasks
+# root and its ancestors never count, not even when <path>'s repo is one.
 agy_trust_allowed() { # <path>
-  local src common root a
+  local src common root a cands=()
   src=$(abs_path "$1") || return 1
   common=$(git -C "$src" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || true)
   if [ -n "$common" ] && [ "$(basename "$common")" = ".git" ]; then
@@ -75,13 +76,26 @@ agy_trust_allowed() { # <path>
   root=$(abs_path "$(tasks_root)") || return 1
   a="$src"
   while :; do
-    if jq -e --arg p "$a" '.projects[$p].hasTrustDialogAccepted == true' "$HOME/.claude.json" > /dev/null 2>&1; then
-      [ "$a" = "$src" ] && return 0
-      path_within "$a" "$root" || path_within "$root" "$a" || return 0
+    if { [ "$a" = "$src" ] || ! path_within "$a" "$root"; } && ! path_within "$root" "$a"; then
+      cands+=("$a")
     fi
-    [ "$a" = / ] && return 1
+    [ "$a" = / ] && break
     a=$(dirname "$a")
   done
+  [ "${#cands[@]}" -gt 0 ] || return 1
+  # One jq run for all candidates: ~/.claude.json can be megabytes.
+  jq -e '(.projects // {}) as $pr | any($ARGS.positional[]; $pr[.].hasTrustDialogAccepted == true)' \
+    "$HOME/.claude.json" --args "${cands[@]}" > /dev/null 2>&1
+}
+
+# Adds <path> to agy's trusted folders when agy_trust_allowed, and otherwise
+# tells the human to answer agy's trust dialog in the pane.
+agy_trust_if_allowed() { # <path>
+  if agy_trust_allowed "$1"; then
+    agy_trust_path "$1"
+  else
+    echo "NOTE: the repo of $1 is trusted neither by agy nor by Claude outside the tasks root; agy will ask to trust it, answer it in the pane" >&2
+  fi
 }
 
 # Succeeds if <path> is <dir> or inside it.
@@ -113,7 +127,8 @@ agy_settings_update() { # <filter> <path>
 # check that. On failure the tab still works and agy just asks, so it only warns.
 agy_trust_path() { # <path>
   agy_is_trusted "$1" && return 0
-  agy_settings_update '.trustedWorkspaces = ((.trustedWorkspaces // []) + [$p])' "$1" \
+  # Idempotent: agy may have added it between the check above and the write.
+  agy_settings_update '.trustedWorkspaces = ((.trustedWorkspaces // []) | if any(.[]; . == $p) then . else . + [$p] end)' "$1" \
     || echo "WARN: could not add $1 to agy's trustedWorkspaces ($(agy_settings_file)); agy will ask to trust it in the pane" >&2
 }
 
