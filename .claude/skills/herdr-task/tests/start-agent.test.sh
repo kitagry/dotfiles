@@ -24,7 +24,7 @@ printf '%s\n' "$*" >> "$FAKE_HERDR_LOG"
 case "$1 $2" in
   "agent start") echo '{}' ;;
   "agent wait") exit 0 ;;
-  "agent read") cat "$FAKE_PANE_TEXT" ;;
+  "pane read") cat "$FAKE_PANE_TEXT" ;;
   *) echo '{}' ;;
 esac
 FAKE
@@ -126,6 +126,14 @@ setup
 echo "Do you trust this folder?" > "$FAKE_PANE_TEXT"
 bash "$scripts/start-agent.sh" p1 t-a --agent agy > /dev/null 2>&1
 check "agy: claude trust text ignored" $?
+
+# 12b. agy's own trust dialog also fails fast (answering it is the human's call too).
+setup
+printf 'Do you trust the contents of this project?\n> Yes, I trust this folder\n' > "$FAKE_PANE_TEXT"
+err=$(bash "$scripts/start-agent.sh" p1 t-a --agent agy 2>&1 > /dev/null)
+[ $? -eq 1 ]; check "agy: trust dialog -> exit 1" $?
+grep -q 'agy is asking to trust' <<< "$err"; check "agy: trust dialog message" $?
+grep -qF "cd $HERDR_TASKS_ROOT && agy" <<< "$err"; check "agy: trust dialog says how to trust" $?
 
 # 13. start-claude-agent.sh keeps its interface and starts claude.
 setup

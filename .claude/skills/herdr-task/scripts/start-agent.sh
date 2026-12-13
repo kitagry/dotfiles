@@ -153,14 +153,22 @@ if printf '%s' "$start_json" | jq -e '.error' > /dev/null 2>&1; then
   exit 1
 fi
 
-# Claude's trust dialog never reports idle. task-create.sh / task-add-repo.sh
-# only allow trusted paths, so seeing it means the pane's cwd is outside them;
-# fail fast instead of waiting out the timeout. Not answered automatically:
-# accepting trust is the user's call. codex / agy keep their own trust, which
-# the human sets up once per machine (see README.md).
+# A trust dialog never reports idle (agy's reports blocked). For claude,
+# task-create.sh / task-add-repo.sh only allow trusted paths, so seeing it means
+# the pane's cwd is outside them; agy keeps its own list of trusted folders.
+# Fail fast instead of waiting out the timeout. Not answered automatically:
+# accepting trust is the user's call.
+case "$agent" in
+  claude) trust_text="trust this folder" ;;
+  agy) trust_text="Do you trust the contents of this project" ;;
+  *) trust_text="" ;;
+esac
 for _ in $(seq 1 30); do
-  if [ "$agent" = claude ] && "$script_dir/read-pane.sh" "$pane_id" | grep -q "trust this folder"; then
-    echo "ERROR: Claude is asking to trust the pane's directory; answer it in the pane" >&2
+  if [ -n "$trust_text" ] && "$script_dir/read-pane.sh" "$pane_id" | grep -qF "$trust_text"; then
+    echo "ERROR: $agent is asking to trust the pane's directory; answer it in the pane" >&2
+    if [ "$agent" = agy ]; then
+      echo "  To stop it for every task, trust the tasks root once: cd $(tasks_root) && agy" >&2
+    fi
     exit 1
   fi
   if herdr agent wait "$pane_id" --until idle --timeout 2000 > /dev/null 2>&1; then

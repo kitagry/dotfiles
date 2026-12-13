@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Thin wrapper around `herdr agent read` to peek at a pane's recent output.
+# Thin wrapper around `herdr pane read` to peek at a pane's recent output.
+# Not `herdr agent read`: it returned nothing for an agy pane stuck at agy's
+# trust dialog (herdr 0.9.5), and the screen is what we need then.
 # Only used when the task flow hits a "did not go to working" fallback and we
 # need to inspect what the new Claude actually saw.
 #
@@ -13,4 +15,4 @@ fi
 
 pane="$1"
 lines="${2:-30}"
-herdr agent read "$pane" --lines "$lines"
+herdr pane read "$pane" --lines "$lines"
