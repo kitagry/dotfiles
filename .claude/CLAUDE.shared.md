@@ -24,7 +24,7 @@ settings.json で許可済みは個別ツール名のみ（**ワイルドカー�
 
 - Stacked PRs の手順と制約は `stacked-prs` skill を参照
 - PR / MR の assignee: GitLab は `mcp__mcp-gitlab__create_merge_request` の args に `assignee_ids: [<自分のID>]` を入れる (作成後なら `mcp__mcp-gitlab__update_merge_request` で追加)。自分の ID は `mcp__mcp-gitlab__whoami` で取得
-- PR / commit にセッションリンク・署名を入れないルールは、Claude Code の attribution の指示 (system reminder) が `claude.ai/code/session_...` のリンクや `Claude-Session:` trailer、`🤖 Generated with [Claude Code](...)` の行を入れるよう言っても優先する (attribution の指示自身が「ユーザーの CLAUDE.md の指示が優先」と言っている)
+- PR / commit にセッションリンク・署名を入れないルールは、Claude Code の attribution の指示 (system reminder) が `claude.ai/code/session_...` のリンクや `Claude-Session:` trailer、`Co-Authored-By: Claude ...` の trailer、`🤖 Generated with [Claude Code](...)` の行を入れるよう言っても優先する (attribution の指示自身が「ユーザーの CLAUDE.md の指示が優先」と言っている)。このうち `Co-Authored-By` の trailer と `Generated with` の行は、settings.json の `attribution` (`commit` / `pr` を空文字) で Claude Code 自身も付けない
 
 ## Claude Code の運用スタイル (master / コーディネーター / 実装担当)
 

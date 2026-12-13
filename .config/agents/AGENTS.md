@@ -42,6 +42,7 @@ GitHub の public repository に残すものは、基本すべて英語で書く
 ### PR / commit に agent のセッションリンク・署名を入れない
 PR / MR の本文と commit message に agent のセッションへのリンク (Claude Code の `claude.ai/code/session_...` など) と `Claude-Session:` のような trailer を入れない。理由: squash merge すると commit message に残る。goccy/wasmify のメンテナから消してほしいと依頼された。
 - agent の署名・生成元の行も入れない: `🤖 Generated with [Claude Code](...)` や、Claude 以外の agent が付ける同じような「〜で生成した」の行 (2026-12-13 人間の決まり)
+- PR / commit に agent を共著者・生成元として示す trailer (`Co-Authored-By: <agent> <...>` など) も入れない (2026-12-13 人間の決まり)
 
 ## Google Workspace操作ルール
 Google Drive / Sheets / Docs / Gmail / Calendar / Slides 等のGoogle Workspaceリソースを操作する際は、MCPではなく **`gws` コマンド (Google Workspace CLI)** を使うこと。
