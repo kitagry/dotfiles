@@ -287,6 +287,15 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 
 agy の sandbox が動かないマシンがある (NixOS、[dotfiles#75](https://github.com/kitagry/dotfiles/issues/75))。auto モードでは聞かれずに sandbox の外で走るので、直るまで agy の tab は下調べ・記事・資料読みに限り、push や破壊的な操作は Claude の tab でする。
 
+codex への指示に必ず入れること (どの repo の tab でも。**codex には Claude の auto mode の deny が効かない**):
+
+- **prod 環境への書き込み (`kubectl` の `-write` 版、デプロイ、DB の更新) と、prod へのログイン (`aws-sso` の prod の profile、prod の DB・kubeconfig) をしない**。必要になったら止まって報告する (人間がやる)
+- **秘密を読み出さない・出力しない・コミットしない**: Secret の中身 (`get secret -o yaml` など)、トークン、`.env`、`~/.aws` / `~/.kube` の資格情報
+- 理由: 起動の sandbox (workspace-write + network) が絞るのはファイルの書き込み先だけで、ネットワークは通る。prod への API 呼び出しは「sandbox の外に出る操作」ではないので、承認で止まらない (`~/.aws` と `~/.kube` も読める)。守るのは指示と codex の rules だけ。コーディネーターは指示に毎回この 2 点を書く
+- 外に出る操作で承認を聞かれたら tab で止まる (herdr の状態が blocked)。read-pane.sh で中身を見て、人間に回す。承認を代わりに出さない
+- 追加の守り: `~/.codex/rules/*.rules` に `prefix_rule(pattern=[...], decision="forbidden")` を置くと、直接のコマンドは止まる (`codex execpolicy check --rules <file> -- <command>` で確かめられる)。フルパスや `bash -c` 経由は別に書かないと止まらないので、指示の方を主にする
+- prod・秘密に触る作業そのものは codex に回さない (`pick` の結果より作業の種類が優先)
+
 agy への指示に必ず入れること:
 
 - push・破壊的な操作 (`git push`、`rm -rf`、worktree の外への書き込みなど) をしない。必要になったら止まって報告する (上の sandbox の注意。auto モードでは聞かれずに通る)
@@ -294,7 +303,7 @@ agy への指示に必ず入れること:
 - 記事の字数は**上限**として書く (「6,000 字以内。超えたら削って」)。Neon は指示より長く書く (4,000〜6,000 字の指示で約 10,600 字だった)
 - 記事のコード例は必ずコンパイル / 実行して確かめさせる
 
-**codex による 2 段目のレビュー** (Claude の tab も含む、PR を作る前。`~/.config/herdr-task/config` が sub_agent=codex のマシンだけ。それ以外では `codex-review.sh` が exit 2 で何もせず、codex の比・上限も出さない。今は試行中で、指示か repo の心得 (~/notebook/repos/) が求めた repo に限る):
+**codex による 2 段目のレビュー** (Claude の tab も含む、PR を作る前。`~/.config/herdr-task/config` が sub_agent=codex のマシンだけ。それ以外では `codex-review.sh` が exit 2 で何もせず、codex の比・上限も出さない。repo は選ばない。社内の private repo でも回す。ただし下の「codex への指示に必ず入れること」を守る):
 
 1. Claude の `/code-review high --fix` を回して直し、テストを通す
 2. `~/.claude/skills/herdr-task/scripts/codex-review.sh [--base <branch>] [<worktree>]` を回す。codex は読み取りだけで、指摘を標準出力に出す (ファイルは変えない。1 回 30 秒〜数分)。**コミット済みの差分だけ**が対象なので、先にコミットしてから回す。exit 2 (codex 無し・コミット済みの差分なし) は飛ばしてよい。exit 1 (codex 失敗・タイムアウト・base が見つからない) は飛ばさず、原因を直すか `--base` を渡して回し直す
