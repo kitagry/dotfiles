@@ -293,7 +293,7 @@ codex への指示に必ず入れること (どの repo の tab でも。**codex
 - **秘密を読み出さない・出力しない・コミットしない**: Secret の中身 (`get secret -o yaml` など)、トークン、`.env`、`~/.aws` / `~/.kube` の資格情報
 - 理由: 起動の sandbox (workspace-write + network) が絞るのはファイルの書き込み先だけで、ネットワークは通る。prod への API 呼び出しは「sandbox の外に出る操作」ではないので、承認で止まらない (`~/.aws` と `~/.kube` も読める)。守るのは指示と codex の rules だけ。コーディネーターは指示に毎回この 2 点を書く
 - 外に出る操作で承認を聞かれたら tab で止まる (herdr の状態が blocked)。read-pane.sh で中身を見て、人間に回す。承認を代わりに出さない
-- 追加の守り: `~/.codex/rules/*.rules` に `prefix_rule(pattern=[...], decision="forbidden")` を置くと、直接のコマンドは止まる (`codex execpolicy check --rules <file> -- <command>` で確かめられる)。フルパスや `bash -c` 経由は別に書かないと止まらないので、指示の方を主にする
+- 追加の守り: `~/.codex/rules/*.rules` (ディレクトリの全ファイルが読まれる。codex exec で確認済み) に `prefix_rule(pattern=[...], decision="forbidden")` を置くと、そのコマンドは実行前に拒否される。`zsh -lc '...'` で包まれた形も止まる。ただし**コマンドの先頭にしか当たらない**: 環境変数の前置き (`AWS_PROFILE=... aws`)、サブコマンドの前に付けたフラグ (`kubectl -n x get secret`)、`secret/NAME` や `pods,secrets` の形、`--context=<prod>` は止まらない。`codex execpolicy check --rules <file> -- <command>` で確かめる。ルールは machine-local / private で管理する (社内の context 名が入るため)。指示の方を主にする
 - prod・秘密に触る作業そのものは codex に回さない (`pick` の結果より作業の種類が優先)
 
 agy への指示に必ず入れること:
