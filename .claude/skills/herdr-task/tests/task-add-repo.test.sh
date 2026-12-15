@@ -48,7 +48,7 @@ if ! command -v htask > /dev/null; then
   exit 1
 fi
 
-# 1. Without --agent the line is as before (claude is the default).
+# 1. Without --agent on a machine with no sub agent, pick says claude: the line is as before.
 setup
 bash "$script" t1 "$tmp/repo" --base main > /dev/null 2>&1
 check "no agent: exit 0" $?
@@ -131,5 +131,32 @@ mkdir -p "$(dirname "$(agy_settings)")"
 echo '{"trustedWorkspaces":[]}' > "$(agy_settings)"
 bash "$script" t1 "$tmp/repo" --base main --agent claude > /dev/null 2>&1
 [ "$(cat "$(agy_settings)")" = '{"trustedWorkspaces":[]}' ]; check "claude tab: agy settings untouched" $?
+
+# 10. Without --agent the agent is agent-usage.py pick: codex on a codex machine whose share is
+# under the target. It is recorded, and printed as AGENT= for start-agent.sh --agent "$AGENT".
+auto_setup() { # <config lines...>
+  setup
+  mkdir -p "$XDG_CONFIG_HOME/herdr-task"
+  printf '%s\n' "$@" > "$XDG_CONFIG_HOME/herdr-task/config"
+  export CLAUDE_PROJECTS_DIR="$tmp/none-claude" CODEX_SESSIONS_DIR="$tmp/none-codex"
+}
+auto_setup sub_agent=codex
+out=$(bash "$script" t1 "$tmp/repo" --base main 2>/dev/null)
+repo_line | grep -q ", agent: codex)$"; check "auto: recorded as codex" $?
+grep -qx "AGENT=codex" <<< "$out"; check "auto: AGENT=codex printed" $?
+
+auto_setup sub_agent=codex sub_share_target=0
+out=$(bash "$script" t1 "$tmp/repo" --base main 2>/dev/null)
+[ "$(repo_line)" = "- \`repo\`: $tmp/repo (branch: \`t1\`, base: \`main\`)" ]; check "auto: share at target -> claude, not recorded" $?
+grep -qx "AGENT=claude" <<< "$out"; check "auto: AGENT=claude printed" $?
+
+auto_setup sub_agent=codex
+out=$(bash "$script" t1 "$tmp/repo" --base main --agent claude 2>/dev/null)
+[ "$(repo_line)" = "- \`repo\`: $tmp/repo (branch: \`t1\`, base: \`main\`)" ]; check "explicit --agent claude beats pick" $?
+
+auto_setup sub_agent=agy
+out=$(bash "$script" t1 "$tmp/repo" --base main 2>/dev/null)
+grep -qx "AGENT=claude" <<< "$out"; check "auto: agy is never picked by default" $?
+unset CLAUDE_PROJECTS_DIR CODEX_SESSIONS_DIR
 
 exit "$fails"

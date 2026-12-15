@@ -23,7 +23,7 @@ setup() {
 printf '%s\n' "$*" >> "$FAKE_HERDR_LOG"
 case "$1 $2" in
   "agent start") echo '{}' ;;
-  "pane get") printf '{"result":{"pane":{"pane_id":"%s","cwd":"/w/repo"}}}\n' "$3" ;;
+  "pane get") printf '{"result":{"pane":{"pane_id":"%s","cwd":"%s"}}}\n' "$3" "${FAKE_PANE_CWD:-/w/repo}" ;;
   # FAKE_WAIT_STATE: the state the agent is in; wait succeeds only if it is asked for.
   "agent wait") case " $* " in *" --until ${FAKE_WAIT_STATE:-idle} "*) exit 0 ;; *) exit 1 ;; esac ;;
   "pane read") cat "$FAKE_PANE_TEXT" ;;
@@ -183,5 +183,55 @@ setup
 bash "$scripts/start-claude-agent.sh" p1 t-a --agent agy > /dev/null 2>&1
 [ $? -eq 2 ]; check "start-claude-agent: --agent rejected" $?
 [ -z "$(started)" ]; check "start-claude-agent: nothing started" $?
+
+# 3. No --agent: the agent recorded for the pane's worktree, else what agent-usage.py pick says.
+pick_setup() { # <config lines...>: a codex machine with no usage logs (share 0%)
+  setup
+  mkdir -p "$XDG_CONFIG_HOME/herdr-task"
+  printf '%s\n' "$@" > "$XDG_CONFIG_HOME/herdr-task/config"
+  export CLAUDE_PROJECTS_DIR="$tmp/none-claude" CODEX_SESSIONS_DIR="$tmp/none-codex"
+}
+pick_setup sub_agent=codex
+bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind codex --pane p1 -- --sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request" ]
+check "auto: pick says codex -> codex" $?
+
+pick_setup sub_agent=codex sub_share_target=0
+bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "auto: share at target -> claude" $?
+
+pick_setup sub_agent=agy
+bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "auto: agy is never picked by default" $?
+
+pick_setup sub_agent=codex
+bash "$scripts/start-agent.sh" p1 t-a --agent claude > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "explicit --agent claude beats pick" $?
+
+# Recorded in TASK.md for the worktree the pane is in (the dir name is the label made safe).
+pick_setup sub_agent=codex sub_share_target=0
+mkdir -p "$tmp/tasks/tk"
+printf '%s\n' '- `codex-tab`: /r/a (branch: `tk`, base: `main`, agent: codex)' '- `plain#1`: /r/b (branch: `tk-2`, base: `main`)' > "$tmp/tasks/tk/TASK.md"
+FAKE_PANE_CWD="$tmp/tasks/tk/codex-tab" bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started | cut -d' ' -f1-5)" = "agent start t-a --kind codex" ]; check "recorded codex beats pick (also on restart)" $?
+: > "$FAKE_HERDR_LOG"
+FAKE_PANE_CWD="$tmp/tasks/tk/plain-1" bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "recorded line without agent -> claude" $?
+: > "$FAKE_HERDR_LOG"
+FAKE_PANE_CWD="$tmp/tasks/tk" bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "the task dir (coordinator) -> claude" $?
+pick_setup sub_agent=codex
+FAKE_PANE_CWD="/w/unknown" bash "$scripts/start-agent.sh" p1 t-a --continue > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1 -- --continue" ]; check "--continue on an unrecorded pane -> claude, no pick" $?
+# An adopted directory outside the tasks root is found by its path; status text does not count.
+mkdir -p "$tmp/tasks/tk"
+printf '%s\n' '- `ad`: /elsewhere/ad (adopted, branch: `x`, agent: codex)' '- `st`: /r/s (branch: `tk-3`, base: `main`) waiting (agent: codex)' > "$tmp/tasks/tk/TASK.md"
+: > "$FAKE_HERDR_LOG"
+FAKE_PANE_CWD="/elsewhere/ad" bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started | cut -d' ' -f1-5)" = "agent start t-a --kind codex" ]; check "adopted dir: recorded codex" $?
+: > "$FAKE_HERDR_LOG"
+FAKE_PANE_CWD="$tmp/tasks/tk/st" bash "$scripts/start-agent.sh" p1 t-a > /dev/null 2>&1
+[ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "agent: in the status text is not a record" $?
+unset CLAUDE_PROJECTS_DIR CODEX_SESSIONS_DIR
 
 exit "$fails"

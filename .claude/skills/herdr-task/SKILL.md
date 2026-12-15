@@ -183,9 +183,11 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-create.sh "$TASK")"
 ### 2. repo を足す (repo ごとに繰り返す)
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--base BASE] [--branch BRANCH] [--label LABEL])"
-# => TAB_ID / PANE_ID / WT_PATH / BRANCH
+eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--base BASE] [--branch BRANCH] [--label LABEL] [--agent claude|codex|agy|sub|auto])"
+# => TAB_ID / AGENT / PANE_ID / WT_PATH / BRANCH
 ```
+
+- **`--agent` を付けなければ `auto`**: `agent-usage.py pick` の結果 (claude、またはサブの codex) で決まり、TASK.md の行に `agent: codex` と記録され、`AGENT=` に出る。`start-agent.sh` も、付けなければこの記録を読む (記録が無い tab の新規起動は pick)。**tab を作る・起動するときに、毎回自分で agent を決め直さない**。prod・秘密に触る作業や、人間が agent を指定した tab だけ `--agent claude` / `--agent codex` を付ける
 
 - `git fetch origin <base>` → `git worktree add --no-track -b <branch> <task_dir>/<dir> origin/<base>` → tab を作成し、TASK.md の `## Repos` に1行追記する
 - `--label` を省略すると `<repo>`、2本目以降は `<repo>-2` のように連番。`--branch` を省略すると `<task>`、`<task>-2`
@@ -227,11 +229,11 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR"
 repo の tab の Claude は、コーディネーターに起動・指示させるのが基本。master や自分で起動するときは:
 
 ```bash
-~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>"   # サブの agent なら --agent (下の「サブの agent」)
+~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" --agent "$AGENT"   # task-add-repo.sh が決めた AGENT。付けなくても TASK.md の記録を読む (下の「サブの agent」)
 ~/.claude/skills/herdr-task/scripts/send-instruction.sh "$PANE_ID" "$INSTRUCTION"
 ```
 
-- `start-agent.sh <pane> <name> [--agent ...] [--continue] [-- <agent の引数>...]`。`--` の後ろはそのまま agent に渡る (例: `... "$TASK-<label>" -- --model sonnet`、`--continue` と併用なら `--continue -- --model sonnet`)。未知の引数は usage を出して exit 2。claude では `--mcp-config` / `--settings` は拒否される。`start-claude-agent.sh` は同じ引数で claude を起動する (前からの allow と手順のために残している)
+- `start-agent.sh <pane> <name> [--agent ...] [--continue] [-- <agent の引数>...]`。`--` の後ろはそのまま agent に渡る (例: `... "$TASK-<label>" -- --model sonnet`、`--continue` と併用なら `--continue -- --model sonnet`)。**`--model sonnet` のような引数は claude のときだけ** (agent が codex のときに渡すと起動しない。`AGENT` が claude のときだけ付ける)。未知の引数は usage を出して exit 2。claude では `--mcp-config` / `--settings` は拒否される。`start-claude-agent.sh` は同じ引数で claude を起動する (前からの allow と手順のために残している)
 - agent 名は session 全体で一意である必要があるので `<task>-<tab label>` にする (例: `bqls-dry-run-command-task`、`bqls-dry-run-command-bqls`)
 - `start-agent.sh` は idle になるまで待つ。trust ダイアログが出たら自動では答えず exit 1 する (trust するかどうかはユーザーが判断することなので)
 - `send-instruction.sh` は起動直後に入力が取りこぼされるケースを、画面に指示文が出ていないことを確かめた上で再送する。二重送信はしない
@@ -251,7 +253,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 ~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" --agent sub [-- <agent の引数>...]
 ```
 
-- `start-agent.sh <pane> <name> [--agent claude|codex|agy|sub] [--continue] [-- <args>...]`。既定は claude (`start-claude-agent.sh` はこれの `--agent claude`)。`sub` は config の `sub_agent` に読み替え、無ければ exit 2
+- `start-agent.sh <pane> <name> [--agent claude|codex|agy|sub] [--continue] [-- <args>...]`。`--agent` を付けなければ、その pane の worktree の TASK.md の記録 (無い行は claude)、記録が無ければ `auto` (`agent-usage.py pick`。agy は選ばない。`--continue` で記録が無ければ claude)。`start-claude-agent.sh` はこれの `--agent claude`。`auto` は pick の結果で、`sub` は config の `sub_agent` に読み替え、無ければ exit 2
 - 承認は「作業ディレクトリへの書き込みとネットワークは許可、サンドボックスの外に出るときだけ聞く」で起動する: codex は `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request`、agy は `--mode auto`。agy は報告と書き留め (`task-report.sh` / `note.sh`) だけを、その起動の間だけ許可する (`--settings`。`~/.gemini` は書き換えない。auto モードは他の agent の pane に送る報告を毎回聞くため)。agy への指示では、これらのスクリプトを `~/.claude/skills/herdr-task/scripts/task-report.sh` のパスで呼ばせる (許可はパスの前方一致)。`--` の後ろに自分で sandbox / 承認 / mode / `--settings` を渡すと既定は付かない。聞かれたら tab で止まり、herdr の状態が blocked になる (`task-list.sh` の `blocked=`)。read-pane.sh で中身を見て人間に回す
 - agy の auto モードは、作業ディレクトリの外への書き込み・`curl` も聞かずに通す (2026-12 の 1.5.30 で確認)。外に書かせたくないものは指示で禁じる
 - ターンを終えた agent の状態は idle ではなく done になることがある。どちらも入力を受け付ける
@@ -329,7 +331,7 @@ agy への指示に必ず入れること:
 ```
 タスク <TASK> のコーディネーターをお願いします。TASK.md を読んでください。
 
-- 各 repo の tab の Claude を herdr-task スキルの start-agent.sh で起動し (サブの agent で動かす tab は --agent。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
+- 各 repo の tab を herdr-task スキルの start-agent.sh で起動し (agent は task-add-repo.sh が agent-usage.py pick で決めて TASK.md に記録する。`--agent` を付けるのは prod・秘密に触る作業で claude にするときと、人間が指定したときだけ。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
 - repo をまたぐ決定事項 (インターフェイス、merge 順) と各 tab の状況 (PR、状態) は TASK.md に書いて。
 - 別の repo や issue が必要になったら task-add-repo.sh で足して。
 - [master] が付いたメッセージは master Claude 経由の人間の指示。付いていなければ人間がこの tab で直接話している。
