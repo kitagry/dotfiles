@@ -1,33 +1,39 @@
 #!/usr/bin/env python3
-"""How much Claude and codex were used lately, and which agent a new tab should start with.
+"""How much Claude and this machine's sub agent were used lately, and which agent a new tab
+should start with. The sub agent is sub_agent in ~/.config/herdr-task/config: codex at work,
+agy (antigravity) at home. No sub_agent (or anything else): only Claude is shown, and pick
+always says claude.
 
-Both are weighted the same way, so the two numbers can be compared:
-    weight = output * 5 + uncached input + cache reads / 10 (+ cache writes, Claude only)
 Claude: ~/.claude/projects transcripts (each API response counted once).
 codex:  ~/.codex/sessions rollouts (the last token_count of each session), plus the plan's
-        limits that codex writes into them (5 hour and weekly used_percent).
+        limits codex writes into them (5 hour and weekly used_percent). Compared with Claude by
+        one token weight: output * 5 + uncached input + cache reads / 10 (+ cache writes, Claude).
+agy:    ~/.gemini/antigravity-cli/conversation_summaries.db keeps no token counts, so agy is
+        measured in steps (its step_count per conversation changed in the window) against
+        Claude's API responses ("turns"). That is a rough proxy, and agy's limits are unknown.
 
 usage:
-  agent-usage.py [status] [--days 7] [--json]   both totals, codex's share and limits
+  agent-usage.py [status] [--days 7] [--json]   both totals, the sub agent's share (and limits)
   agent-usage.py brief [--days 7]               one line, for periodic checks and summaries
-  agent-usage.py pick [--days 7]                prints "claude" or "codex" and why (exit 0)
+  agent-usage.py pick [--days 7]                prints "claude" or the sub agent and why (exit 0)
 
 pick decides the default agent of a new implementer tab, in this order:
-  1. this machine's sub_agent is not codex          -> claude
-  2. codex reached its limit (a window not yet reset) -> claude
-  3. a limit window is >= 80% used                    -> claude
-  4. codex's share of the last --days >= target       -> claude
-  5. otherwise                                        -> codex
-target is codex_share_target in ~/.config/herdr-task/config (percent, default 20; keep it low
-until the codex plan is raised).
+  1. no sub agent (not codex / agy)                      -> claude
+  2. codex reached its limit (a window not yet reset)    -> claude
+  3. a codex limit window is >= 80% used                 -> claude
+  4. the sub agent's share of the last --days >= target  -> claude
+  5. otherwise                                           -> the sub agent
+target is sub_share_target in the config (percent, default 20; codex_share_target is also read).
+Keep it low until the codex plan is raised.
 
-Test hooks: AGENT_USAGE_NOW (epoch seconds), CLAUDE_PROJECTS_DIR, CODEX_SESSIONS_DIR.
+Test hooks: AGENT_USAGE_NOW (epoch seconds), CLAUDE_PROJECTS_DIR, CODEX_SESSIONS_DIR, AGY_DB.
 """
 
 import argparse
 import json
 import os
 import re
+import sqlite3
 import sys
 import time
 from datetime import datetime, timezone
@@ -178,38 +184,85 @@ def config_value(name: str) -> str:
 
 
 def target_percent() -> float:
-    try:
-        return float(config_value("codex_share_target").rstrip("%"))
-    except ValueError:
-        return DEFAULT_TARGET
+    for name in ("sub_share_target", "codex_share_target"):
+        v = config_value(name)
+        if v:
+            try:
+                return float(v.rstrip("%"))
+            except ValueError:
+                break
+    return DEFAULT_TARGET
 
 
 def sub_agent() -> str:
-    return config_value("sub_agent")
+    a = config_value("sub_agent")
+    return a if a in ("codex", "agy") else ""
+
+
+def agy_usage(since: float) -> dict:
+    """Steps of the conversations agy touched in the window. step_count is a conversation's
+    lifetime total (the db keeps nothing per window), so an old long conversation that is
+    touched again is counted whole: an overestimate, never an underestimate."""
+    db = Path(os.environ.get("AGY_DB") or Path.home() / ".gemini" / "antigravity-cli" / "conversation_summaries.db")
+    t = {"steps": 0, "conversations": 0, "weight": 0, "readable": True}
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        rows = con.execute("select step_count, last_modified_time from conversation_summaries").fetchall()
+        con.close()
+    except sqlite3.Error:
+        # No db yet (agy never used) or a schema this script does not know: say so, do not show 0%.
+        t["readable"] = db.exists() is False
+        return t
+    for steps, modified in rows:
+        try:
+            # "2026-12-15 13:42:00+09:00" or RFC 3339 ("Z"); a stamp without an offset is taken as UTC.
+            when = datetime.fromisoformat(str(modified).strip().replace("Z", "+00:00"))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+        except ValueError:
+            t["readable"] = False
+            continue
+        if when.timestamp() >= since:
+            t["steps"] += int(steps or 0)
+            t["conversations"] += 1
+    t["weight"] = t["steps"]
+    return t
 
 
 def gather(days: float) -> dict:
     since = now() - days * 86400
-    c, x = claude_usage(since), codex_usage(since)
-    total = c["weight"] + x["weight"]
-    share = 100.0 * x["weight"] / total if total else 0.0
-    return {"days": days, "claude": c, "codex": x, "codex_share_percent": round(share, 1),
-            "target_percent": target_percent()}
+    c = claude_usage(since)
+    sub = sub_agent()
+    d = {"days": days, "claude": c, "sub_agent": sub, "sub": None, "unit": "",
+         "sub_share_percent": 0.0, "target_percent": target_percent()}
+    # Without a sub agent there is nothing to compare with: do not read ~/.codex or ~/.gemini at all.
+    if sub == "codex":
+        x, base, unit = codex_usage(since), c["weight"], "tokens"
+    elif sub == "agy":
+        x, base, unit = agy_usage(since), c["turns"], "steps"
+    else:
+        return d
+    total = base + x["weight"]
+    d.update(sub=x, unit=unit, sub_share_percent=round(100.0 * x["weight"] / total, 1) if total else 0.0)
+    return d
 
 
 def pick(d: dict) -> tuple:
-    if sub_agent() != "codex":
-        return "claude", "this machine's sub_agent is not codex"
-    lim = d["codex"]["limits"]
-    if lim["reached"]:
-        return "claude", f"codex reached its limit ({lim['reached']})"
-    for name in ("five_hour", "weekly"):
-        used = (lim[name] or {}).get("used_percent", 0)
-        if used >= LIMIT_NEAR:
-            return "claude", f"codex {name} limit is {used:.0f}% used"
-    if d["codex_share_percent"] >= d["target_percent"]:
-        return "claude", f"codex share {d['codex_share_percent']}% >= target {d['target_percent']:g}%"
-    return "codex", f"codex share {d['codex_share_percent']}% < target {d['target_percent']:g}%"
+    name = d["sub_agent"]
+    if not name:
+        return "claude", "this machine has no sub agent (sub_agent is not codex or agy)"
+    if name == "codex":
+        lim = d["sub"]["limits"]
+        if lim["reached"]:
+            return "claude", f"codex reached its limit ({lim['reached']})"
+        for window in ("five_hour", "weekly"):
+            used = (lim[window] or {}).get("used_percent", 0)
+            if used >= LIMIT_NEAR:
+                return "claude", f"codex {window} limit is {used:.0f}% used"
+    share, target = d["sub_share_percent"], d["target_percent"]
+    if share >= target:
+        return "claude", f"{name} share {share}% >= target {target:g}%"
+    return name, f"{name} share {share}% < target {target:g}%"
 
 
 def k(n: int) -> str:
@@ -243,17 +296,24 @@ def main() -> int:
     if a.json:
         print(json.dumps(d, indent=2))
         return 0
-    c, x, days = d["claude"], d["codex"], f"{a.days:g}d"
-    line = (f"agents {days}: codex {d['codex_share_percent']}% (target {d['target_percent']:g}%), "
-            f"claude {k(c['weight'])} / codex {k(x['weight'])}, codex limits: {limits_text(x['limits'])}")
-    if a.cmd == "brief":
-        print(line)
-        return 0
-    print(line)
-    print(f"  claude: out {k(c['out'])} in {k(c['in'])} cache_write {k(c['cache_write'])} "
-          f"cache_read {k(c['cache_read'])} turns {c['turns']}")
-    print(f"  codex:  out {k(x['out'])} in {k(x['in'])} cache_read {k(x['cache_read'])} sessions {x['sessions']}")
-    print(f"  default for a new tab: {pick(d)[0]} ({pick(d)[1]})")
+    c, x, name, days = d["claude"], d["sub"], d["sub_agent"], f"{a.days:g}d"
+    if x is None:
+        print(f"agents {days}: claude {k(c['weight'])} (no sub agent on this machine)")
+    elif name == "codex":
+        print(f"agents {days}: codex {d['sub_share_percent']}% (target {d['target_percent']:g}%), "
+              f"claude {k(c['weight'])} / codex {k(x['weight'])}, codex limits: {limits_text(x['limits'])}")
+    else:
+        print(f"agents {days}: agy {d['sub_share_percent']}% by steps (target {d['target_percent']:g}%), "
+              f"claude {c['turns']} turns / agy {x['steps']} steps, agy limits unknown"
+              + ("" if x["readable"] else " (agy db unreadable: the steps may be understated)"))
+    if a.cmd == "status":
+        print(f"  claude: out {k(c['out'])} in {k(c['in'])} cache_write {k(c['cache_write'])} "
+              f"cache_read {k(c['cache_read'])} turns {c['turns']}")
+        if name == "codex":
+            print(f"  codex:  out {k(x['out'])} in {k(x['in'])} cache_read {k(x['cache_read'])} sessions {x['sessions']}")
+        elif name == "agy":
+            print(f"  agy:    steps {x['steps']} conversations {x['conversations']}")
+        print(f"  default for a new tab: {pick(d)[0]} ({pick(d)[1]})")
     return 0
 
 

@@ -19,6 +19,10 @@ exit "\${STUB_EXIT:-0}"
 STUB
 chmod +x "$T/bin/codex"
 
+export XDG_CONFIG_HOME="$T/cfg"
+mkdir -p "$T/cfg/herdr-task"
+printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
+
 repo="$T/repo"
 git init -q -b main "$repo"
 git -C "$repo" config user.email t@example.com
@@ -64,6 +68,19 @@ check "missing base: exit 1" $([ $? -eq 1 ] && echo 0 || echo 1)
 # Without codex on PATH the script says so instead of failing obscurely.
 PATH="/usr/bin:/bin" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
 check "no codex: exit 2" $([ $? -eq 2 ] && echo 0 || echo 1)
+
+# Machines without sub_agent=codex (private Macs): exit 2 and codex is never called.
+echo b >>"$repo/f" && git -C "$repo" commit -qam again
+for cfg in 'sub_agent=agy' ''; do
+  printf '%s\n' "$cfg" >"$T/cfg/herdr-task/config"
+  rm -f "$T/args"
+  PATH="$T/bin:$PATH" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
+  check "sub_agent='${cfg#sub_agent=}': exit 2" $([ $? -eq 2 ] && echo 0 || echo 1)
+  check "sub_agent='${cfg#sub_agent=}': codex not called" $([ ! -e "$T/args" ] && echo 0 || echo 1)
+done
+rm -f "$T/cfg/herdr-task/config"
+PATH="$T/bin:$PATH" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
+check "no config file: exit 2" $([ $? -eq 2 ] && echo 0 || echo 1)
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

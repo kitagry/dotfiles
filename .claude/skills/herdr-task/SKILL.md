@@ -259,18 +259,22 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy の trust はフォルダごとで、親 (`~/tasks`) を trust しても子には効かない (1.5.30 で確認)。そこで `task-add-repo.sh` / `task-adopt.sh` に `--agent agy` (`sub` が agy になる場合も) を渡すと、元の repo (adopt ならそのパス。linked worktree なら main repo) が agy で trust 済みか、Claude で自分自身か `~/tasks` の外の祖先 (ghq のディレクトリなど) で trust 済みなら、worktree を agy の `~/.gemini/antigravity-cli/settings.json` の `trustedWorkspaces` に足す (人間が認めた「trust は人間が判断する」の例外)。`~/tasks` (やその上の `$HOME`) の trust でたどれるだけなら足さない (worktree を置くための便宜で、中身を人間が見たわけではないため)。足さなかったとき・ファイルが無い・JSON が壊れているときは NOTE / WARN が出るので、人間に pane で答えてもらう。`task-remove-repo.sh` / `task-close.sh` は消した worktree の項目を外す (adopt したパスの項目は残す)。起動中の agy が設定を書き戻して項目を消すことがあるので、`start-agent.sh` は agy の起動後に項目が残っているかを確かめ、消えていたら WARN を出す
 - **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
 
-**新しい tab の agent の選び方 (Claude と codex を同じくらい使う)**: 会社 (sub_agent=codex) では Claude と codex の使用量を同じくらいにしたい。tab を作る前に `agent-usage.py pick` を回し、出た agent を既定にする:
+**新しい tab の agent の選び方 (Claude とサブの agent を同じくらい使う)**: マシンのサブの agent (`~/.config/herdr-task/config` の `sub_agent`。会社 = codex、プライベート = agy) と Claude の使用量を同じくらいにしたい。tab を作る前に `agent-usage.py pick` を回し、出た agent を既定にする:
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/agent-usage.py pick     # => "codex  (codex share 4.2% < target 20%)" / "claude  (理由)"
-~/.claude/skills/herdr-task/scripts/agent-usage.py          # 内訳: Claude と codex の使用量・比・codex の上限
+~/.claude/skills/herdr-task/scripts/agent-usage.py          # 内訳: Claude とサブの使用量・比 (codex は上限も)
 ```
 
-- 使用量は直近 7 日。Claude (`~/.claude/projects`) と codex (`~/.codex/sessions`) を同じ重み (出力 ×5 + 未キャッシュ入力 + キャッシュ読み ÷10) で数えて、codex の比を出す。codex の 5 時間・週の上限 (使用率) は codex のログから読む。Claude 側の上限は手元から測れないので、比だけを見る
-- `pick` が claude を返す条件 (上から): このマシンの sub_agent が codex ではない / codex が上限に当たった (窓がまだリセットされていない) / 5 時間か週の窓が 80% 以上 / codex の比が目標以上。目標は `~/.config/herdr-task/config` の `codex_share_target=<%>` (既定 20。プランを上げるまでは低めのまま)
-- **既定より作業の種類が優先**。下の表で Claude と書いてある作業 (複数 repo の設計・日本語の文書・prod 環境の操作・秘密に触る作業) は、pick が codex でも Claude の tab で回す。逆に pick が claude でも、人間が「codex で」と言った tab は codex
-- codex を既定にしてよい作業: 1 repo で完結し、テストで確かめられる実装 (issue が明確なもの、lint・依存更新・テスト追加・マイグレーション)、CI の失敗調査、PR のレビュー
-- **codex の tab が上限で止まったら**: `agent-usage.py` の codex limits に REACHED が出る、または read-pane.sh で tab に usage limit の表示が出ている。その tab は Claude で起動し直す: 同じ worktree で `start-agent.sh <pane> <name> --agent claude` (codex のセッションは引き継げないので、`git log` / `git diff` と TASK.md の状況を渡して続きを頼む)。TASK.md の `## Repos` のその行の `agent: codex` を消す (claude は括弧に何も付けない)。リセット後に codex へ戻すのは人間が言ったときだけ
+- 使用量は直近 7 日。サブの agent ごとに測り方が違う:
+  - **codex**: Claude (`~/.claude/projects`) と codex (`~/.codex/sessions`) を同じ重み (出力 ×5 + 未キャッシュ入力 + キャッシュ読み ÷10) で数えて、codex の比を出す。codex の 5 時間・週の上限 (使用率) は codex のログから読む
+  - **agy**: agy はトークン数を手元に残さないので、`conversation_summaries.db` の step 数 (窓の中で更新された会話の step_count) を Claude の API 応答数 (turns) と比べる。粗い近似で、上限は分からない。step_count は会話の通算なので、古い長い会話を更新すると多めに出る (過大側にずれる)。db が読めないときは `brief` に出る
+  - Claude 側の上限は手元から測れないので、比だけを見る
+- sub_agent が無い・codex / agy 以外のマシンでは、`pick` は常に claude を返し、`status` / `brief` は Claude の分だけを出す (サブのログは読まない)。codex を契約していないマシンで codex は選ばれない
+- `pick` が claude を返す条件 (上から): sub_agent が無い / codex が上限に当たった (窓がまだリセットされていない) / codex の 5 時間か週の窓が 80% 以上 / サブの比が目標以上。目標は config の `sub_share_target=<%>` (`codex_share_target` も読む。既定 20。プランを上げるまでは低めのまま)
+- **既定より作業の種類が優先**。下の表で Claude と書いてある作業 (複数 repo の設計・日本語の文書・prod 環境の操作・秘密に触る作業) は、pick がサブでも Claude の tab で回す。逆に pick が claude でも、人間が「codex で」「agy で」と言った tab はその agent
+- サブに回してよい作業。codex: 1 repo で完結し、テストで確かめられる実装 (issue が明確なもの、lint・依存更新・テスト追加・マイグレーション)、CI の失敗調査、PR のレビュー。agy: push や破壊的な操作を伴わない作業だけ (下の表の agy の行: 記事・下調べ・資料読み・ログ解析)。agy が pick の結果でも、実装して push する tab は Claude にする
+- **サブの tab が上限で止まったら**: codex は `agent-usage.py` の codex limits に REACHED が出る、または read-pane.sh で tab に usage limit の表示が出ている。agy は read-pane.sh で quota や上限のエラーが出ている (agy の上限は測れない)。その tab は Claude で起動し直す: 同じ worktree で `start-agent.sh <pane> <name> --agent claude` (サブのセッションは引き継げないので、`git log` / `git diff` と TASK.md の状況を渡して続きを頼む)。TASK.md の `## Repos` のその行の `agent: codex` (agy なら `agent: agy`) を消す (claude は括弧に何も付けない)。リセット後にサブへ戻すのは人間が言ったときだけ
 - 比は master の定期チェックと夕方のまとめで `agent-usage.py brief` の 1 行を出して見る
 
 **使い分け** (コーディネーターが作業の種類で決める。種類で決まらないときは上の pick に従う):
@@ -290,7 +294,7 @@ agy への指示に必ず入れること:
 - 記事の字数は**上限**として書く (「6,000 字以内。超えたら削って」)。Neon は指示より長く書く (4,000〜6,000 字の指示で約 10,600 字だった)
 - 記事のコード例は必ずコンパイル / 実行して確かめさせる
 
-**codex による 2 段目のレビュー** (Claude の tab も含む、PR を作る前。codex が入っているマシンだけ。今は試行中で、指示か repo の心得 (~/notebook/repos/) が求めた repo に限る):
+**codex による 2 段目のレビュー** (Claude の tab も含む、PR を作る前。`~/.config/herdr-task/config` が sub_agent=codex のマシンだけ。それ以外では `codex-review.sh` が exit 2 で何もせず、codex の比・上限も出さない。今は試行中で、指示か repo の心得 (~/notebook/repos/) が求めた repo に限る):
 
 1. Claude の `/code-review high --fix` を回して直し、テストを通す
 2. `~/.claude/skills/herdr-task/scripts/codex-review.sh [--base <branch>] [<worktree>]` を回す。codex は読み取りだけで、指摘を標準出力に出す (ファイルは変えない。1 回 30 秒〜数分)。**コミット済みの差分だけ**が対象なので、先にコミットしてから回す。exit 2 (codex 無し・コミット済みの差分なし) は飛ばしてよい。exit 1 (codex 失敗・タイムアウト・base が見つからない) は飛ばさず、原因を直すか `--base` を渡して回し直す

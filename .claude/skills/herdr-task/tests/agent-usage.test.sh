@@ -40,7 +40,7 @@ run() { python3 -I "$SCRIPT" "$@" >"$T/out" 2>"$T/err"; }
 codex_session 100 10 5 null $FUTURE
 run --json
 check "claude counts a response once" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['claude']['weight']==15100 else 1)")
-check "codex share" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['codex_share_percent']==9.6 else 1)")
+check "codex share" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['sub_share_percent']==9.6 else 1)")
 run pick
 check "pick: below target -> codex" $(has '^codex ' && echo 0 || echo 1)
 
@@ -68,10 +68,6 @@ codex_session 100 100 90 primary $PAST
 run pick
 check "pick: reset window -> codex" $(has '^codex ' && echo 0 || echo 1)
 
-printf 'sub_agent=agy\n' >"$T/cfg/herdr-task/config"
-run pick
-check "pick: sub agent is not codex -> claude" $(has '^claude .*sub_agent' && echo 0 || echo 1)
-
 # A session that began before the window: only what it used inside the window counts (cumulative totals).
 OLD=$(iso_ago 864000)
 cat >"$T/codex/s/rollout-a.jsonl" <<JSON
@@ -79,7 +75,53 @@ cat >"$T/codex/s/rollout-a.jsonl" <<JSON
 {"timestamp":"$T3","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000,"cached_input_tokens":1000,"output_tokens":1000}}}}
 JSON
 run --json
-check "codex: session older than the window counts only the delta" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['codex']['out']==100 else 1)")
+check "codex: session older than the window counts only the delta" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['sub']['out']==100 else 1)")
+
+# No sub agent (empty config, unknown value, no file): Claude only, codex logs are not read.
+for cfg in '' 'sub_agent=gemini'; do
+  printf '%s\n' "$cfg" >"$T/cfg/herdr-task/config"
+  run pick
+  check "no sub agent ('$cfg'): claude" $(has '^claude .*no sub agent' && echo 0 || echo 1)
+  run status
+  check "no sub agent ('$cfg'): status shows no codex figures" $(has 'limits\|share\|target' && echo 1 || echo 0)
+  run --json status
+  check "no sub agent ('$cfg'): json sub is null" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['sub'] is None else 1)")
+done
+rm -f "$T/cfg/herdr-task/config"
+run pick
+check "no config file: claude" $(has '^claude ' && echo 0 || echo 1)
+
+# agy: steps against Claude's turns, from conversation_summaries.db. Claude has 1 turn here.
+printf 'sub_agent=agy\n' >"$T/cfg/herdr-task/config"
+export AGY_DB="$T/agy.db"
+agy_db() { # agy_db <recent steps> <old steps>
+  rm -f "$AGY_DB"
+  python3 - "$AGY_DB" "$1" "$2" "$(iso_ago 3600)" "$(iso_ago $((30 * 86400)))" <<'PY'
+import sqlite3, sys
+db, recent, old, t_recent, t_old = sys.argv[1:]
+con = sqlite3.connect(db)
+con.execute("create table conversation_summaries (conversation_id text primary key, step_count integer, last_modified_time datetime)")
+con.execute("insert into conversation_summaries values ('a', ?, ?)", (int(recent), t_recent.replace("T", " ").rstrip("Z")))
+con.execute("insert into conversation_summaries values ('b', ?, ?)", (int(old), t_old))
+con.commit()
+PY
+}
+agy_db 1 500
+run --json status
+check "agy: only conversations inside the window count" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['sub']['steps']==1 else 1)")
+run pick
+check "agy: share over target -> claude" $(has '^claude .*agy share' && echo 0 || echo 1)
+agy_db 0 500
+run pick
+check "agy: no recent steps -> agy" $(has '^agy ' && echo 0 || echo 1)
+run brief
+check "agy: brief says by steps, limits unknown" $(has 'by steps' && has 'limits unknown' && echo 0 || echo 1)
+check "agy: brief has no codex" $(has 'codex' && echo 1 || echo 0)
+rm -f "$AGY_DB"
+run pick
+check "agy: no db -> agy, no crash" $(has '^agy ' && echo 0 || echo 1)
+unset AGY_DB
+printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
 
 rm -rf "$T/codex" "$T/claude"
 printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
