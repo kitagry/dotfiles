@@ -141,11 +141,83 @@ agy_untrust_path() { # <path>
     || echo "WARN: could not remove $1 from agy's trustedWorkspaces ($(agy_settings_file))" >&2
 }
 
-# Resolves an --agent value (claude, codex, agy, or sub for the machine's sub
-# agent) to the agent to run. Returns 2 with a message when it can't, so
-# callers can pass it on as an argument error.
+# The agent a new tab should start with by default: what agent-usage.py pick says (it weighs the
+# Claude / sub agent usage share and the sub agent's limits). Prints the agent; the reason goes
+# to stderr. Any failure (no python3, a crash) means claude, which is always available.
+pick_agent() {
+  local out
+  out=$("$(dirname "${BASH_SOURCE[0]}")/agent-usage.py" pick 2>/dev/null) || out=""
+  case "${out%% *}" in
+    # agy cannot push or do destructive things, so only the coordinator picks it, for work that
+    # does not need that (articles, research); it is never the default of an implementer tab.
+    agy) echo "agent: claude  (pick says agy, which is only chosen explicitly: --agent agy)" >&2; printf 'claude' ;;
+    claude|codex) echo "agent: ${out}" >&2; printf '%s' "${out%% *}" ;;
+    *) echo "agent: claude  (agent-usage.py pick gave no answer)" >&2; printf 'claude' ;;
+  esac
+}
+
+# The agent recorded in a TASK.md line: "agent: <name>" inside the first parenthesised group
+# ("(branch: ..., base: ..., agent: codex)"), not in the status text the coordinator appends
+# after it. A line without it is a claude tab.
+agent_of_line() { # <line>
+  if [[ "$1" =~ \(([^()]*)\) ]]; then
+    case ", ${BASH_REMATCH[1]}," in
+      *", agent: codex,"*) printf 'codex'; return 0 ;;
+      *", agent: agy,"*) printf 'agy'; return 0 ;;
+    esac
+  fi
+  printf 'claude'
+}
+
+# The agent recorded for the tab whose worktree is <cwd>: "agent: <name>" in its line of the task's
+# TASK.md (task-add-repo.sh / task-adopt.sh write it; a line without it is a claude tab). Prints
+# nothing when <cwd> is not a recorded worktree. The task directory itself (the coordinator's cwd)
+# is claude. An adopted directory (outside the tasks root) is found by its path in the TASK.md lines.
+recorded_agent() { # <cwd>
+  local cwd="${1%/}" root rel task dir_label line label f
+  [ -n "$cwd" ] || return 0
+  root=$(tasks_root)
+  case "$cwd" in
+    "$root"/*)
+      rel=${cwd#"$root"/}
+      task=${rel%%/*}
+      if [ "$rel" = "$task" ]; then printf 'claude'; return 0; fi
+      dir_label=${rel#*/}
+      dir_label=${dir_label%%/*}
+      [ -f "$root/$task/TASK.md" ] || return 0
+      # "- `<label>`: <repo> (branch: ..., agent: codex)"; the worktree dir is the label with
+      # characters outside [A-Za-z0-9._-] replaced by "-".
+      while IFS= read -r line; do
+        case "$line" in "- \`"*) ;; *) continue ;; esac
+        label=${line#- \`}
+        label=${label%%\`*}
+        if [ "$(printf '%s' "$label" | sed 's/[^A-Za-z0-9._-]/-/g')" = "$dir_label" ]; then
+          agent_of_line "$line"
+          return 0
+        fi
+      done < "$root/$task/TASK.md"
+      ;;
+    *)
+      for f in "$root"/*/TASK.md; do
+        [ -f "$f" ] || continue
+        while IFS= read -r line; do
+          case "$line" in
+            "- \`"*"\`: $cwd (adopted,"*) agent_of_line "$line"; return 0 ;;
+          esac
+        done < "$f"
+      done
+      ;;
+  esac
+}
+
+# Resolves an --agent value (claude, codex, agy, sub for the machine's sub agent, or auto for
+# pick_agent) to the agent to run. Returns 2 with a message when it can't, so callers can pass
+# it on as an argument error.
 resolve_agent() { # <agent>
   local a="$1"
+  if [ "$a" = auto ]; then
+    a=$(pick_agent)
+  fi
   if [ "$a" = sub ]; then
     a=$(sub_agent)
     if [ -z "$a" ]; then
@@ -159,7 +231,7 @@ resolve_agent() { # <agent>
   fi
   case "$a" in
     claude|codex|agy) printf '%s' "$a" ;;
-    *) echo "ERROR: --agent must be claude, codex, agy or sub (got: $a)" >&2; return 2 ;;
+    *) echo "ERROR: --agent must be claude, codex, agy, sub or auto (got: $a)" >&2; return 2 ;;
   esac
 }
 

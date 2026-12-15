@@ -9,18 +9,20 @@
 #   --label   tab label, e.g. "bqls#671". The worktree dir is the label with
 #             characters other than [A-Za-z0-9._-] replaced by "-".
 #             Default: <repo_name>, then <repo_name>-2, -3, ...
-#   --agent   the agent the tab will run (claude, codex, agy, or sub for this
-#             machine's sub agent). Recorded as "agent: <agent>" inside the
-#             TASK.md line's "(branch: ..., base: ...)", with sub resolved, so a
-#             restart picks the same one. Not at the end of the line: the
-#             coordinator rewrites the status there.
-#             Nothing is recorded without it (claude). Does not start the agent.
+#   --agent   the agent the tab will run (claude, codex, agy, sub for this machine's
+#             sub agent, or auto). Default: auto = what agent-usage.py pick says
+#             (claude, or the sub agent codex while its share and limits allow; never
+#             agy). Pass --agent claude for work that must not go to codex (prod,
+#             secrets). Recorded as "agent: <agent>" inside the TASK.md line's
+#             "(branch: ..., base: ...)", resolved, so start-agent.sh and a restart
+#             use the same one. Not at the end of the line: the coordinator rewrites
+#             the status there. Nothing is recorded for claude. Does not start the agent.
 #
 # An explicit --branch / --label that already exists is an error rather than
 # getting a number appended: in a theme task the label names a specific issue.
 #
 # On success, prints to stdout (eval-able):
-#   TAB_ID='...'  PANE_ID='...'  WT_PATH='...'  BRANCH='...'
+#   TAB_ID='...'  AGENT='...'  PANE_ID='...'  WT_PATH='...'  BRANCH='...'
 set -euo pipefail
 
 usage() {
@@ -48,10 +50,9 @@ done
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
 agent_note=""
-if [ -n "$agent" ]; then
-  agent=$(resolve_agent "$agent") || exit 2
-  agent_note=", agent: $agent"
-fi
+# No --agent means auto: agent-usage.py pick. A claude result is not recorded (no note = claude).
+agent=$(resolve_agent "${agent:-auto}") || exit 2
+[ "$agent" = claude ] || agent_note=", agent: $agent"
 # Before anything is changed: TASK.md is edited with htask at the end.
 require_htask || exit 1
 
@@ -157,6 +158,7 @@ fi
 report_repos "$ws_id"
 
 printf "TAB_ID=%q\n" "$tab_id"
+printf "AGENT=%q\n" "$agent"
 printf "PANE_ID=%q\n" "$pane_id"
 printf "WT_PATH=%q\n" "$wt_path"
 printf "BRANCH=%q\n" "$branch"

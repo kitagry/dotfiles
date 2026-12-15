@@ -4,7 +4,8 @@
 #
 # Usage: task-adopt.sh <task> <path> [label] [--agent A]
 #   [label]  tab label. Default: basename of <path>
-#   --agent  the agent the tab will run (claude, codex, agy, or sub), recorded
+#   --agent  the agent the tab will run (claude, codex, agy, sub, or auto; default auto =
+#            agent-usage.py pick, never agy), recorded
 #            on the TASK.md line like task-add-repo.sh does. For agy the path
 #            is also added to agy's trusted folders (see agy_trust_path).
 #
@@ -37,10 +38,9 @@ done
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
 agent_note=""
-if [ -n "$agent" ]; then
-  agent=$(resolve_agent "$agent") || exit 2
-  agent_note=", agent: $agent"
-fi
+# No --agent means auto: agent-usage.py pick. A claude result is not recorded (no note = claude).
+agent=$(resolve_agent "${agent:-auto}") || exit 2
+[ "$agent" = claude ] || agent_note=", agent: $agent"
 # Before anything is changed: TASK.md is edited with htask at the end.
 require_htask || exit 1
 
@@ -105,4 +105,5 @@ fi
 report_repos "$ws_id"
 
 printf "TAB_ID=%q\n" "$tab_id"
+printf "AGENT=%q\n" "$agent"
 printf "PANE_ID=%q\n" "$pane_id"

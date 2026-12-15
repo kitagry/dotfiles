@@ -2,9 +2,13 @@
 # Starts an agent (Claude Code, Codex or Antigravity CLI) in an already-open
 # pane and waits until it's idle (past its own startup and at the input prompt).
 #
-# Usage: start-agent.sh <pane_id> <agent_name> [--agent claude|codex|agy|sub] [--continue] [-- <agent args>...]
+# Usage: start-agent.sh <pane_id> <agent_name> [--agent claude|codex|agy|sub|auto] [--continue] [-- <agent args>...]
 #   <agent_name> must be session-wide unique; use "<task>-<tab label>".
-#   --agent    which agent to run. Default: claude. "sub" is this machine's
+#   --agent    which agent to run. Default: the agent recorded for this pane's worktree in
+#              the task's TASK.md ("agent: ..."; none recorded = claude), else "auto": what
+#              agent-usage.py pick says (claude, or this machine's sub agent while its
+#              share and limits allow). Pass --agent claude for work that must not go to
+#              codex (prod, secrets) and for the coordinator. "sub" is this machine's
 #              sub agent, sub_agent=codex|agy in ~/.config/herdr-task/config
 #              (machine-local, not in dotfiles); exits 2 when it is not set.
 #   --continue resumes the latest session of the pane's cwd (claude --continue,
@@ -35,7 +39,7 @@
 set -uo pipefail
 
 usage() {
-  echo "usage: $0 <pane_id> <agent_name> [--agent claude|codex|agy|sub] [--continue] [-- <agent args>...]" >&2
+  echo "usage: $0 <pane_id> <agent_name> [--agent claude|codex|agy|sub|auto] [--continue] [-- <agent args>...]" >&2
   exit 2
 }
 
@@ -79,7 +83,23 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-agent=$(resolve_agent "${agent:-claude}") || exit 2
+if [ -z "$agent" ]; then
+  pane_cwd=$(herdr pane get "$pane_id" 2>/dev/null | jq -r '.result.pane.cwd // empty' 2>/dev/null || true)
+  agent=$(recorded_agent "$pane_cwd")
+  if [ -n "$agent" ]; then
+    echo "agent: $agent  (recorded in TASK.md for $pane_cwd)" >&2
+  elif [ -z "$pane_cwd" ]; then
+    # The lookup failed: do not hand a recorded tab (or the coordinator) to a new pick.
+    echo "WARN: could not read the cwd of pane $pane_id; using claude (pass --agent to choose)" >&2
+    agent=claude
+  elif [ "$use_continue" -eq 1 ]; then
+    # Resuming a session of an unrecorded pane: the session is whatever ran there, never a new pick.
+    agent=claude
+  else
+    agent=auto
+  fi
+fi
+agent=$(resolve_agent "$agent") || exit 2
 
 has_arg() { # <pattern>... ; succeeds if any extra arg matches one of the patterns
   local a p
