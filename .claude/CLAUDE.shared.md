@@ -4,7 +4,7 @@
 
 ## コード作成ルール (Claude Code)
 - **TDD** は `tdd-workflow` スキルと `/tdd:*` コマンド参照
-- **コミット / PR 作成前に必ず `/code-review high --fix` を実行する** - TDD かどうか、コード変更の大小に関わらず必須。指摘を直したらテストを回し直してからコミットする。ドキュメントだけの変更は対象外
+- **コミット / PR 作成前に必ず `/code-review high --fix` を実行する** - TDD かどうか、コード変更の大小に関わらず必須。指摘を直したらテストを回し直してからコミットする。ドキュメントだけの変更は対象外。codex が入っているマシンで、指示や repo の心得が求めた repo (試行中) では、その後に `codex-review.sh` で 2 段目のレビューも回す (手順は herdr-task skill の「codex による 2 段目のレビュー」)
 
 ## 振る舞い (Claude Code)
 - SendFeedback ツールは使わない
