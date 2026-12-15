@@ -269,7 +269,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 ```
 
 - 使用量は直近 7 日。サブの agent ごとに測り方が違う:
-  - **codex**: Claude (`~/.claude/projects`) と codex (`~/.codex/sessions`) を同じ重み (出力 ×5 + 未キャッシュ入力 + キャッシュ読み ÷10) で数えて、codex の比を出す。codex の 5 時間・週の上限 (使用率) は codex のログから読む
+  - **codex**: Claude (`~/.claude/projects`) と codex (`~/.codex/sessions`) を同じ重み (出力 ×5 + 未キャッシュ入力 + キャッシュ読み ÷10) で数えて、codex の比を出す。codex の 5 時間・週の上限 (使用率) は codex のログから読む (プランによっては週の窓だけで、5 時間の窓は無い。窓は長さで見分ける)
   - **agy**: agy はトークン数を手元に残さないので、`conversation_summaries.db` の step 数 (窓の中で更新された会話の step_count) を Claude の API 応答数 (turns) と比べる。粗い近似で、上限は分からない。step_count は会話の通算なので、古い長い会話を更新すると多めに出る (過大側にずれる)。db が読めないときは `brief` に出る
   - Claude 側の上限は手元から測れないので、比だけを見る
 - sub_agent が無い・codex / agy 以外のマシンでは、`pick` は常に claude を返し、`status` / `brief` は Claude の分だけを出す (サブのログは読まない)。codex を契約していないマシンで codex は選ばれない
@@ -311,6 +311,7 @@ agy への指示に必ず入れること:
 ~/.claude/skills/herdr-task/scripts/codex-model.sh              # 使えるモデルの一覧 (今のモデルに *)。出所は ~/.codex/models_cache.json
 ~/.claude/skills/herdr-task/scripts/codex-model.sh find astra   # slug / 名前で絞る
 ~/.claude/skills/herdr-task/scripts/codex-model.sh set <slug>   # config.toml の model を書き換える (config.toml.bak を残す。一覧に無い slug は拒否)
+~/.claude/skills/herdr-task/scripts/codex-model.sh set --force <slug>   # 一覧に無くても書く (cache が遅れて、指定すれば動くモデル用。書いたら codex exec で model: の行を確かめる)
 ```
 
 - 手順: ① シートが付いたら codex を 1 回起動して cache を更新する (`codex exec --skip-git-repo-check -s read-only hi`。cache の `fetched_at` が一覧の先頭に出る) → ② `find` で新しいモデルが出たか見る → ③ 出たら `set` → ④ 動いている codex の tab は古いモデルのまま。新しい tab から効く
