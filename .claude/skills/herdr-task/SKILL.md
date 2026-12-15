@@ -305,6 +305,17 @@ agy への指示に必ず入れること:
 - 記事の字数は**上限**として書く (「6,000 字以内。超えたら削って」)。Neon は指示より長く書く (4,000〜6,000 字の指示で約 10,600 字だった)
 - 記事のコード例は必ずコンパイル / 実行して確かめさせる
 
+**codex のモデルを切り替える** (`~/.codex/config.toml` の `model`。codex のアカウントにシート・プランが付くと、使えるモデルが増える):
+
+```bash
+~/.claude/skills/herdr-task/scripts/codex-model.sh              # 使えるモデルの一覧 (今のモデルに *)。出所は ~/.codex/models_cache.json
+~/.claude/skills/herdr-task/scripts/codex-model.sh find astra   # slug / 名前で絞る
+~/.claude/skills/herdr-task/scripts/codex-model.sh set <slug>   # config.toml の model を書き換える (config.toml.bak を残す。一覧に無い slug は拒否)
+```
+
+- 手順: ① シートが付いたら codex を 1 回起動して cache を更新する (`codex exec --skip-git-repo-check -s read-only hi`。cache の `fetched_at` が一覧の先頭に出る) → ② `find` で新しいモデルが出たか見る → ③ 出たら `set` → ④ 動いている codex の tab は古いモデルのまま。新しい tab から効く
+- 一覧に無いモデル (まだシートが付いていない) は `set` が拒否するので、config を壊さない
+
 **codex による 2 段目のレビュー** (Claude の tab も含む、PR を作る前。`~/.config/herdr-task/config` が sub_agent=codex のマシンだけ。それ以外では `codex-review.sh` が exit 2 で何もせず、codex の比・上限も出さない。repo は選ばない。社内の private repo でも回す。ただし下の「codex への指示に必ず入れること」を守る):
 
 1. Claude の `/code-review high --fix` を回して直し、テストを通す
