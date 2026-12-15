@@ -153,8 +153,19 @@ def codex_usage(since: float) -> dict:
     t["weight"] = weight(t["out"], t["in"], 0, t["cache_read"])
     at = now()
     rl = newest_limits or {}
-    primary = window_state(rl.get("primary"), at)
-    secondary = window_state(rl.get("secondary"), at)
+    # Name the windows by their length, not by primary/secondary: a plan can have only a weekly
+    # window (self_serve_business_prolite: primary = 10080 minutes, no secondary).
+    primary, secondary = {}, {}
+    for pos, w in (("primary", rl.get("primary")), ("secondary", rl.get("secondary"))):
+        if not w:
+            continue
+        minutes = w.get("window_minutes")
+        # Without a length (older logs), fall back to the position: primary = 5 hour, secondary = weekly.
+        weekly = minutes >= 7 * 24 * 60 if isinstance(minutes, (int, float)) and minutes > 0 else pos == "secondary"
+        if weekly:
+            secondary = window_state(w, at)
+        else:
+            primary = window_state(w, at)
     # reached_type is only meaningful while one of the windows is still running.
     reached = rl.get("rate_limit_reached_type")
     live = any(w and (w.get("resets_at") or 0) > at for w in (rl.get("primary"), rl.get("secondary")))

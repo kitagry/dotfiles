@@ -44,6 +44,13 @@ cmp -s "$T/before" "$CODEX_HOME/config.toml"; check "set: unknown slug leaves co
 bash "$SCRIPT" set gpt-hidden >"$T/out" 2>&1
 [ $? -eq 1 ]; check "set: hidden model refused" $?
 
+bash "$SCRIPT" set --force gpt-7-future >"$T/out" 2>&1; check "set --force: unknown slug accepted" $?
+grep -qx 'model = "gpt-7-future"' "$CODEX_HOME/config.toml"; check "set --force: model written" $?
+bash "$SCRIPT" set --force 'bad"slug' >"$T/out" 2>&1
+[ $? -eq 2 ]; check "set --force: malformed slug refused" $?
+bash "$SCRIPT" set --force >"$T/out" 2>&1
+[ $? -eq 2 ]; check "set --force without a slug: usage" $?
+
 printf 'model_reasoning_effort = "low"\n\n[projects."/x"]\n' >"$CODEX_HOME/config.toml"
 bash "$SCRIPT" set gpt-6-astra >"$T/out" 2>&1
 [ "$(sed -n 3p "$CODEX_HOME/config.toml")" = 'model = "gpt-6-astra"' ] && [ "$(sed -n 4p "$CODEX_HOME/config.toml")" = '[projects."/x"]' ]; check "set: no model line -> added before the first table" $?

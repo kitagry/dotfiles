@@ -5,8 +5,11 @@
 #
 # Usage: codex-model.sh [list]            models, the current one marked with *
 #        codex-model.sh find <regex>      only the models whose slug or name matches (case-insensitive)
-#        codex-model.sh set <slug>        set `model = "<slug>"` in config.toml (a backup is kept
+#        codex-model.sh set [--force] <slug>
+#                                         set `model = "<slug>"` in config.toml (a backup is kept
 #                                         next to it); refuses a slug that is not in the cache
+#                                         unless --force (a model can run before the cache lists it:
+#                                         check with `codex exec` afterwards)
 #
 # The cache is refreshed by codex itself (its fetched_at is printed), usually when a codex session
 # starts: if a new model is missing, start codex once (`codex exec --skip-git-repo-check -s read-only hi`)
@@ -18,7 +21,7 @@ home="${CODEX_HOME:-$HOME/.codex}"
 cache="$home/models_cache.json"
 config="$home/config.toml"
 
-usage() { echo "usage: $0 [list | find <regex> | set <slug>]" >&2; exit 2; }
+usage() { echo "usage: $0 [list | find <regex> | set [--force] <slug>]" >&2; exit 2; }
 command -v jq > /dev/null || { echo "ERROR: jq is required" >&2; exit 1; }
 [ -f "$cache" ] || { echo "ERROR: $cache not found; start codex once to create it" >&2; exit 1; }
 
@@ -42,9 +45,13 @@ case "${1:-list}" in
   list) [ $# -le 1 ] || usage; show "" ;;
   find) [ $# -eq 2 ] || usage; show "$2" ;;
   set)
+    force=0
+    if [ "${2:-}" = "--force" ]; then force=1; shift; fi
     [ $# -eq 2 ] || usage
     slug="$2"
-    if ! jq -e --arg s "$slug" '.models[] | select(.slug == $s and .visibility != "hide")' "$cache" > /dev/null; then
+    # --force skips the cache check, so keep the slug from breaking the toml line / awk -v escapes.
+    case "$slug" in ''|*[!A-Za-z0-9._:/-]*|-*) echo "ERROR: invalid model slug: $slug" >&2; exit 2 ;; esac
+    if [ "$force" -eq 0 ] && ! jq -e --arg s "$slug" '.models[] | select(.slug == $s and .visibility != "hide")' "$cache" > /dev/null; then
       echo "ERROR: $slug is not offered to this account (not in $cache). Available:" >&2
       show "" >&2
       exit 1

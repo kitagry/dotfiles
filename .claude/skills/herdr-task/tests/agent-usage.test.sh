@@ -77,6 +77,24 @@ JSON
 run --json
 check "codex: session older than the window counts only the delta" $(python3 -c "import json;print(0 if json.load(open('$T/out'))['sub']['out']==100 else 1)")
 
+# A plan with only a weekly window (primary = 10080 minutes, no secondary): it is the weekly one.
+cat >"$T/codex/s/rollout-a.jsonl" <<JSON
+{"timestamp":"$T3","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000,"cached_input_tokens":1000,"output_tokens":100}},"rate_limits":{"primary":{"used_percent":85,"window_minutes":10080,"resets_at":$FUTURE},"secondary":null,"plan_type":"self_serve_business_prolite","rate_limit_reached_type":null}}}
+JSON
+run --json status
+check "weekly-only plan: the window is reported as weekly" $(python3 -c "import json;l=json.load(open('$T/out'))['sub']['limits'];print(0 if l['weekly'].get('used_percent')==85 and not l['five_hour'] else 1)")
+run pick
+check "weekly-only plan: 85% -> claude" $(has '^claude .*weekly' && echo 0 || echo 1)
+run brief
+check "weekly-only plan: brief shows week, not 5h" $(has 'week 85%' && ! has '5h' && echo 0 || echo 1)
+
+# Logs without window_minutes: primary is the 5 hour window, secondary the weekly one (by position).
+cat >"$T/codex/s/rollout-a.jsonl" <<JSON
+{"timestamp":"$T3","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000,"cached_input_tokens":1000,"output_tokens":100}},"rate_limits":{"primary":{"used_percent":10,"resets_at":$FUTURE},"secondary":{"used_percent":20,"resets_at":$FUTURE},"plan_type":"team","rate_limit_reached_type":null}}}
+JSON
+run --json status
+check "no window_minutes: windows named by position" $(python3 -c "import json;l=json.load(open('$T/out'))['sub']['limits'];print(0 if l['five_hour'].get('used_percent')==10 and l['weekly'].get('used_percent')==20 else 1)")
+
 # No sub agent (empty config, unknown value, no file): Claude only, codex logs are not read.
 for cfg in '' 'sub_agent=gemini'; do
   printf '%s\n' "$cfg" >"$T/cfg/herdr-task/config"
