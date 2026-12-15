@@ -35,9 +35,8 @@ PR / MR を作成したら、必ず自分を assignee に追加すること。dr
 
 ### public repository では英語で書く
 GitHub の public repository に残すものは、基本すべて英語で書く。対象: コードコメント、docstring、commit message、PR / issue のタイトルと本文、レビューコメント、README や docs。理由: 世界中の利用者・コントリビュータが読むため。
-- private repository や社内の repo は、その repo の既存の慣習に合わせる
+- **英語にする前に必ず `gh repo view <owner>/<repo> --json visibility` で public か確かめる** (repo 名や org 名からの推測、他の repo の様子で決めない)。private・internal の repo は、その repo の既存の慣習に合わせる (多くは日本語)。迷ったら直近の PR・issue の言語に合わせる
 - 人間 (自分) とのやり取りの言語はこのルールとは関係ない (会話は日本語のまま)
-- repo の公開状態が分からないときは `gh repo view <owner>/<repo> --json visibility` で確かめる
 
 ### PR / commit に agent のセッションリンク・署名を入れない
 PR / MR の本文と commit message に agent のセッションへのリンク (Claude Code の `claude.ai/code/session_...` など) と `Claude-Session:` のような trailer を入れない。理由: squash merge すると commit message に残る。goccy/wasmify のメンテナから消してほしいと依頼された。
