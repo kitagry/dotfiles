@@ -26,6 +26,7 @@ Rules for looking at or operating a browser. Written so that codex can follow it
 playwright-cli attach --cdp=http://localhost:9222
 ```
 
+- The browser starts in the background (`open -g`), so a windowed start does not take focus: when a login is needed, tell the human to switch to the Chrome for Testing window.
 - `playwright-cli` comes from `npm:@playwright/cli` (mise). If the shim is missing, use `mise x -- playwright-cli ...`.
 - Chrome for Testing can also be installed by hand: `npx -y @puppeteer/browsers install chrome@stable --path ~/.local/share/chrome-for-testing`. `npx playwright install chrome-for-testing` works too but puts it in `~/Library/Caches/ms-playwright`; the script looks only under `~/.local/share/chrome-for-testing`.
 - Profiles live in `~/.local/share/chrome-cdp/<name>` (`--profile <name>`, default `default`). Use one profile per service family so logins survive. A running browser is not restarted when the mode differs: quit it first (after checking that no other session uses it), then start again.

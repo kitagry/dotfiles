@@ -26,17 +26,20 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$profile" in *[!A-Za-z0-9._-]*|"") echo "bad profile name: $profile" >&2; exit 64 ;; esac
+case "$port" in *[!0-9]*|"") echo "bad port: $port" >&2; exit 64 ;; esac
 
 root="$HOME/.local/share/chrome-for-testing"
 profile_dir="$HOME/.local/share/chrome-cdp/$profile"
 
 find_cft() {
-  local a found=""
-  for a in "$root"/chrome/mac_arm-*/chrome-mac-arm64/"Google Chrome for Testing.app" \
-           "$root"/chrome/mac-*/chrome-mac-x64/"Google Chrome for Testing.app"; do
-    [ -d "$a" ] && found="$a"
-  done
-  printf '%s' "$found"
+  # Only the build that matches this CPU; the newest version wins (sort -V, not glob order).
+  local pat
+  case "$(uname -m)" in
+    arm64) pat="$root/chrome/mac_arm-*/chrome-mac-arm64/Google Chrome for Testing.app" ;;
+    *) pat="$root/chrome/mac-*/chrome-mac-x64/Google Chrome for Testing.app" ;;
+  esac
+  compgen -G "$pat" >/dev/null || return 0
+  compgen -G "$pat" | sort -V | tail -n 1 | tr -d '\n'
 }
 
 cft="$(find_cft)"
@@ -54,7 +57,9 @@ fi
 
 cdp_up() { curl -s -m 2 "http://127.0.0.1:$port/json/version" >/dev/null 2>&1; }
 
+started=0
 if ! cdp_up; then
+  started=1
   mkdir -p "$profile_dir"
   chmod 700 "$profile_dir"
   args=(--remote-debugging-port="$port" --user-data-dir="$profile_dir" --profile-directory=Default
@@ -68,4 +73,8 @@ if ! cdp_up; then
   done
 fi
 cdp_up || { echo "CDP did not answer on port $port" >&2; exit 2; }
-echo "CDP ready: http://127.0.0.1:$port (profile: $profile_dir)"
+if [ "$started" = 1 ]; then
+  echo "CDP ready: http://127.0.0.1:$port (profile: $profile_dir)"
+else
+  echo "CDP ready: http://127.0.0.1:$port (already running; its profile and mode were not checked)"
+fi

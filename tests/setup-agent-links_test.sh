@@ -24,11 +24,13 @@ check() { # <name> <condition exit code>
 
 rules="$REPO/.config/agents/AGENTS.md"
 skill="$REPO/.claude/skills/herdr-task"
+browser_skill="$REPO/.claude/skills/browser-ops"
 # Every link the script makes, as "<path under HOME> <target>".
 links=(
   ".codex/AGENTS.md $rules"
   ".gemini/config/AGENTS.md $rules"
   ".codex/skills/herdr-task $skill"
+  ".codex/skills/browser-ops $browser_skill"
 )
 
 run() { # <home>; sets $code and $err
