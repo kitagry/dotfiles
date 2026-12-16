@@ -4,6 +4,7 @@
 # it for Claude), so these are symlinks to it rather than copies:
 #   ~/.codex/AGENTS.md, ~/.gemini/config/AGENTS.md -> .config/agents/AGENTS.md
 #   ~/.codex/skills/herdr-task                     -> .claude/skills/herdr-task
+#   ~/.codex/skills/browser-ops                    -> .claude/skills/browser-ops
 # agy gets no skill link: it does not list a skill whose directory is a symlink, and it reads
 # ~/.claude/skills/herdr-task/SKILL.md directly when the rules point it there.
 #
@@ -15,6 +16,7 @@ set -u
 DOT_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rules="$DOT_DIRECTORY/.config/agents/AGENTS.md"
 skill="$DOT_DIRECTORY/.claude/skills/herdr-task"
+browser_skill="$DOT_DIRECTORY/.claude/skills/browser-ops"
 failed=0
 
 link() { # <target> <link path>
@@ -39,5 +41,6 @@ link() { # <target> <link path>
 link "$rules" "$HOME/.codex/AGENTS.md"
 link "$rules" "$HOME/.gemini/config/AGENTS.md"
 link "$skill" "$HOME/.codex/skills/herdr-task"
+link "$browser_skill" "$HOME/.codex/skills/browser-ops"
 
 exit "$failed"
