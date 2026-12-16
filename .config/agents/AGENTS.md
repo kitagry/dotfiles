@@ -17,7 +17,7 @@ YOU MUST: モックは外部依存のみ使用
 
 ## 振る舞い
 - 人間が設計を相談・思案しているときは、質問に答えてもらっても実装の許可ではない。着手前に『この理解で実装してよいか』を聞く
-- ブラウザで画面を確かめるときは `playwright-cli` (Chrome CDP に attach) を使う。Computer Use・画面収録 (Screenshots)・Accessibility・Chrome 拡張の許可は求めない (このマシンでは管理者権限が無く許可できない。codex 側でも無効にしてある)。手順は repo / team の context (あれば) に従う
+- ブラウザで画面を確かめるときは `playwright-cli` (Chrome CDP に attach) を使う。Computer Use・画面収録 (Screenshots)・Accessibility・Chrome 拡張の許可は求めない (このマシンでは管理者権限が無く許可できない。codex 側でも無効にしてある)。手順・ログインの扱い・Chrome for Testing の起動は `~/.claude/skills/browser-ops/SKILL.md` (codex では skill `browser-ops`) に従い、repo / team の context (あれば) も読む。ログインやパスワード入力は人間がする
 
 ## 気づいたことの書き留め
 次に同じ場面で知っていたら得をすることに気づいたら、`~/.claude/skills/herdr-task/scripts/note.sh "<文>"` で 1 行書き留める。価値を選ばずに書く (夜のジョブが memory や repo の心得に振り分ける)。
