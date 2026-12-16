@@ -492,3 +492,17 @@ last_assistant_text() {
              | select(. != "")' 2>/dev/null \
     | tail -1 | jq -r .
 }
+
+# Succeeds when the pane shows Claude Code's "This session belongs to another organization"
+# dialog. Its default answer is Exit, so a message typed into the pane (Enter) ends the agent.
+# The visible screen is read, since the dialog can sit above the recent rows.
+# Only a line that starts with the phrase counts (after box-drawing / marker characters):
+# the same words in a diff, a SKILL.md or an agent's reply on screen (this repo's own tabs
+# show them) must not block every send to the pane.
+pane_org_dialog() { # <pane>
+  local screen
+  # Read into a variable first: `grep -q` quitting early would SIGPIPE herdr and, under
+  # pipefail, turn a match into "no dialog".
+  screen=$(herdr pane read "$1" --source visible 2>/dev/null) || return 1
+  printf '%s\n' "$screen" | grep -qiE '^[^[:alnum:]]*This session belongs to another organization'
+}

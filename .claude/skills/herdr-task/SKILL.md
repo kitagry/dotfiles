@@ -226,7 +226,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR"
 - `task-loop.sh` は `/loop <interval> <定期チェックの指示>` をそのまま送る (`[master]` を付けるとスラッシュコマンドとして解釈されないので task-ask.sh は使わない)。全 tab の PR が merge されたらコーディネーター自身が loop を止める
 - master 側の定期チェックがまだ無ければ、CronCreate で仕込む (`~/tasks/.inbox` を読んで空にする + 各タスクの ACTIONS.md を `~/tasks/ACTIONS.md` に集約する + 前回の返答を scratchpad に保存して差分だけ見る。報告は「確認したいこと」/ blocked / merge などの節目だけ)
 
-repo の tab の Claude は、コーディネーターに起動・指示させるのが基本。master や自分で起動するときは:
+repo の tab は、コーディネーターに起動・指示させるのが基本。**repo の tab は `start-agent.sh` で起動する** (`--agent` を付けない = TASK.md の記録、無ければ `agent-usage.py pick`。codex の比を上げるため、これが既定)。`--agent claude` を付けるのは「codex に向かない作業」(下の「向く作業・向かない作業」: prod 操作・秘密を扱う・Claude 固有の skill が要る) と、コーディネーター自身 (`<task>-task`) だけ。`start-claude-agent.sh` で repo の tab を起動しても、名前が `-task` で終わらなければ同じ pick を通る (`--model sonnet` は claude 以外では捨てる。`--continue` で記録の無い pane は claude のまま)。master や自分で起動するときは:
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" --agent "$AGENT"   # task-add-repo.sh が決めた AGENT。付けなくても TASK.md の記録を読む (下の「サブの agent」)
@@ -237,6 +237,7 @@ repo の tab の Claude は、コーディネーターに起動・指示させ�
 - agent 名は session 全体で一意である必要があるので `<task>-<tab label>` にする (例: `bqls-dry-run-command-task`、`bqls-dry-run-command-bqls`)
 - `start-agent.sh` は idle になるまで待つ。trust ダイアログが出たら自動では答えず exit 1 する (trust するかどうかはユーザーが判断することなので)
 - `send-instruction.sh` は起動直後に入力が取りこぼされるケースを、画面に指示文が出ていないことを確かめた上で再送する。二重送信はしない
+- `send-instruction.sh` は送る前に pane の画面に「This session belongs to another organization」が出ていないか確かめ、出ていたら何も送らず exit 5 (`task-ask.sh` も同じ)。このダイアログは Enter が Exit なので、指示を送ると agent が終了する (2026-12-15/16 に always-on・api-security-hardening のコーディネーターがこれで終わった)。exit 5 を受けたら、コーディネーターは `task-report.sh` で master に報告し、master は人間に知らせる (pane で答えるのは人間)
 
 ### サブの agent (codex / agy)
 
@@ -281,6 +282,12 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 
 **使い分け** (コーディネーターが作業の種類で決める。種類で決まらないときは上の pick に従う):
 
+**codex に回さない作業 (`--agent claude` で起動する)**: pick の結果より作業の種類が優先。
+- prod の操作 (書き込み・ログイン・prod の DB や kubeconfig に触る調査)、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)
+- Claude 固有の skill / hook / MCP が要る作業 (`create-pr`・`pr-fix`・`qa-deploy-verify` など Claude の skill で回す PR 対応、Claude の MCP を使う調査)
+- コーディネーター自身 (`<task>-task`)。常に claude
+- それ以外 (実装・テスト・CI の失敗・レビュー対応の小〜中の変更) は pick に任せる
+
 | agent | 回す作業 |
 |---|---|
 | Claude | 実装・設計・日本語の文章 (記事以外) |
@@ -311,7 +318,7 @@ agy への指示に必ず入れること:
 ~/.claude/skills/herdr-task/scripts/codex-model.sh              # 使えるモデルの一覧 (今のモデルに *)。出所は ~/.codex/models_cache.json
 ~/.claude/skills/herdr-task/scripts/codex-model.sh find astra   # slug / 名前で絞る
 ~/.claude/skills/herdr-task/scripts/codex-model.sh set <slug>   # config.toml の model を書き換える (config.toml.bak を残す。一覧に無い slug は拒否)
-~/.claude/skills/herdr-task/scripts/codex-model.sh set --force <slug>   # 一覧に無くても書く (cache が遅れて、指定すれば動くモデル用。書いたら codex exec で model: の行を確かめる)
+~/.claude/skills/herdr-task/scripts/codex-model.sh set --force <slug>   # 一覧に無くても書く。書いたら必ず codex exec で動くか確かめる (cache に無いモデルは ChatGPT アカウントで 400 model_not_in_accessible_catalog になることがある: gpt-6.3-astra で確認 2026-12-16。動かなければ元の slug に戻す)
 ```
 
 - 手順: ① シートが付いたら codex を 1 回起動して cache を更新する (`codex exec --skip-git-repo-check -s read-only hi`。cache の `fetched_at` が一覧の先頭に出る) → ② `find` で新しいモデルが出たか見る → ③ 出たら `set` → ④ 動いている codex の tab は古いモデルのまま。新しい tab から効く
@@ -391,7 +398,7 @@ master がタスクの様子を見るとき:
 ```
 
 - `task-ask.sh` の返答は Claude Code の会話ログ (`~/.claude/projects/*/<session>.jsonl`) から読む。画面の読み取りではないので、長い返答も欠けない
-- 終了コード: 0 返答あり / 3 タイムアウト (指示は届いているので後で `task-reply.sh`) / 4 tab "task" で権限確認や質問が出て止まっている (人間に tab を見てもらう)
+- 終了コード: 0 返答あり / 3 タイムアウト (指示は届いているので後で `task-reply.sh`) / 4 tab "task" で権限確認や質問が出て止まっている (人間に tab を見てもらう) / 5 tab "task" に「This session belongs to another organization」のダイアログが出ている (何も送らない。Enter が Exit になって agent が終了するため。人間に pane で答えてもらい、master は ACTIONS 🔴 に書く)
 - コーディネーターが作業中なら `task-ask.sh` は拒否する。待たずに積むなら `--no-wait`
 
 worktree の状態を見るとき:

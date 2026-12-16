@@ -100,6 +100,14 @@ if [ -z "$agent" ]; then
   fi
 fi
 agent=$(resolve_agent "$agent") || exit 2
+# start-claude-agent.sh runs implementer tabs through here with the pick; its args are Claude's.
+if [ "$agent" != claude ] && [ "${HERDR_CLAUDE_ARGS_ONLY:-}" = 1 ] && [ ${#extra_args[@]} -gt 0 ]; then
+  echo "NOTE: dropping the args after -- (they were written for claude): ${extra_args[*]}" >&2
+  extra_args=()
+fi
+if [ "$agent" != claude ]; then
+  echo "NOTE: $agent tab. Put in its instruction: no prod writes / prod logins / secret reads (Claude's auto-mode denies do not apply). Work that needs those or a Claude-only skill: start it with --agent claude" >&2
+fi
 
 has_arg() { # <pattern>... ; succeeds if any extra arg matches one of the patterns
   local a p
@@ -209,6 +217,10 @@ for _ in $(seq 1 30); do
       echo "  for you; otherwise the human answers it once per folder" >&2
     fi
     exit 1
+  fi
+  if pane_org_dialog "$pane_id"; then
+    echo "ERROR: $agent shows 'This session belongs to another organization'; the human answers it in the pane" >&2
+    exit 5
   fi
   # done (a turn ended, e.g. after --continue) is at the input prompt too.
   if herdr agent wait "$pane_id" --until idle --until done --timeout 2000 > /dev/null 2>&1; then
