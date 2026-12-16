@@ -1,7 +1,7 @@
 ---
 name: herdr-task
 description: タスク単位で herdr workspace を作り、関係する repo の git worktree を tab として並べ、コーディネーター Claude と各 repo の実装 Claude を起動して指示を投げるスキル。「タスクを始めて」「bqls と bqls.nvim をまたいで〜」「複数 repo で〜」「worktree で並列に作業させて」「delegate して」などのリクエスト時、または /herdr-task で起動する。repo が1つだけのタスクにも使う。
-allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*), Bash(~/.claude/skills/herdr-task/scripts/codex-draft-review.sh:*)
+allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*), Bash(~/.claude/skills/herdr-task/scripts/codex-draft-review.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-agent.sh:*)
 ---
 
 # Task workspace on herdr
@@ -282,6 +282,17 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 
 **使い分け** (コーディネーターが作業の種類で決める。種類で決まらないときは上の pick に従う):
 
+**既存の Claude の repo tab に新しい実装作業を渡すとき (2026-12-16 人間 OK。Claude の 7d limit を節約し、codex の割合を上げるため)**: tab が **idle** で、作業が「codex に回さない作業」(下) でなければ、Claude のまま指示せず codex に起こし直す。作業途中 (working / blocked) の tab はそのまま (`switch-agent.sh` が exit 4 で何もしない)。
+
+```bash
+~/.claude/skills/herdr-task/scripts/switch-agent.sh <pane_id> "$TASK-<tab label>" [-- <codex の引数>...]
+~/.claude/skills/herdr-task/scripts/send-instruction.sh <pane_id> "<完結した指示>"
+```
+
+- `switch-agent.sh` は、tab が idle か確かめる → `agent-usage.py pick` が claude ならそのまま (exit 3) → Claude に `/exit` → TASK.md の行に `agent: codex` を記録 → `start-agent.sh --agent codex` で同じ pane に起動する。worktree のファイルはそのまま残る。**会話は引き継がれない**ので、続きの指示にはこれまでの経緯・PR・ブランチ・残りの作業を書く (指示は完結させる)
+- 呼ぶ前に、その tab の今までの作業と次の作業が「codex に回さない作業」でないことを確かめる (prod・秘密・Claude 固有の skill)。該当するなら呼ばず、Claude のまま指示する。コーディネーター自身 (`<task>-task`) と TASK.md に記録の無い pane は対象外 (exit 2)
+- codex の指示に必ず入れること (prod 書き込み・prod ログイン・秘密の禁止。`--add-dir` が要る repo は `--` の後ろ) は新規 tab と同じ。失敗 (exit 1) のときは `start-agent.sh --agent claude --continue` で Claude に戻せる (TASK.md の記録は戻してある)
+
 **codex に回さない作業 (`--agent claude` で起動する)**: pick の結果より作業の種類が優先。
 - prod の操作 (書き込み・ログイン・prod の DB や kubeconfig に触る調査)、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)
 - Claude 固有の skill / hook / MCP が要る作業 (`create-pr`・`pr-fix`・`qa-deploy-verify` など Claude の skill で回す PR 対応、Claude の MCP を使う調査)
@@ -363,6 +374,7 @@ agy への指示に必ず入れること:
 ```
 タスク <TASK> のコーディネーターをお願いします。TASK.md を読んでください。
 
+- 既存の Claude の repo tab が idle で、渡す作業が prod・秘密・Claude 固有の skill を要さないなら、Claude のまま指示せず herdr-task スキルの switch-agent.sh で codex に起こし直してから指示を送って (作業途中の tab はそのまま。手順は SKILL.md の「既存の Claude の repo tab に新しい実装作業を渡すとき」)。
 - 各 repo の tab を herdr-task スキルの start-agent.sh で起動し (agent は task-add-repo.sh が agent-usage.py pick で決めて TASK.md に記録する。`--agent` を付けるのは prod・秘密に触る作業で claude にするときと、人間が指定したときだけ。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
 - repo をまたぐ決定事項 (インターフェイス、merge 順) と各 tab の状況 (PR、状態) は TASK.md に書いて。
 - 別の repo や issue が必要になったら task-add-repo.sh で足して。
