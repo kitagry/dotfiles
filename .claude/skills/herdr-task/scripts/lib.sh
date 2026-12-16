@@ -506,3 +506,48 @@ pane_org_dialog() { # <pane>
   screen=$(herdr pane read "$1" --source visible 2>/dev/null) || return 1
   printf '%s\n' "$screen" | grep -qiE '^[^[:alnum:]]*This session belongs to another organization'
 }
+
+# Writes "agent: <agent>" into the TASK.md line of the tab whose worktree is <cwd> (inside the
+# first parenthesised group, replacing an earlier "agent: ..."; claude removes it). Mirrors
+# recorded_agent's lookup. Fails (nothing written) when the tab has no line.
+set_recorded_agent() { # <cwd> <claude|codex|agy>
+  local cwd="${1%/}" agent="$2" root rel task dir_label f tmp line label done_=0 hit
+  root=$(tasks_root)
+  case "$cwd" in
+    "$root"/*)
+      rel=${cwd#"$root"/}; task=${rel%%/*}
+      [ "$rel" != "$task" ] || return 1
+      dir_label=${rel#*/}; dir_label=${dir_label%%/*}
+      f="$root/$task/TASK.md"
+      ;;
+    *) f=""; for tmp in "$root"/*/TASK.md; do [ -f "$tmp" ] && grep -qF "\`: $cwd (adopted," "$tmp" && f="$tmp" && break; done ;;
+  esac
+  [ -n "$f" ] && [ -f "$f" ] || return 1
+  tmp=$(mktemp) || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    hit=0
+    if [ "$done_" -eq 0 ]; then
+      case "$line" in
+        "- \`"*)
+          label=${line#- \`}; label=${label%%\`*}
+          if [ -n "${dir_label:-}" ]; then
+            [ "$(printf '%s' "$label" | sed 's/[^A-Za-z0-9._-]/-/g')" = "$dir_label" ] && hit=1
+          else
+            case "$line" in *"\`: $cwd (adopted,"*) hit=1 ;; esac
+          fi
+          ;;
+      esac
+    fi
+    if [ "$hit" -eq 1 ] && [[ "$line" =~ ^([^\(]*\([^\)]*)\)(.*)$ ]]; then
+      local inner=${BASH_REMATCH[1]} rest=${BASH_REMATCH[2]}
+      inner=$(printf '%s' "$inner" | sed -E 's/, agent: (codex|agy)//')
+      [ "$agent" = claude ] || inner="$inner, agent: $agent"
+      line="$inner)$rest"
+      done_=1
+    fi
+    printf '%s\n' "$line" >> "$tmp"
+  done < "$f"
+  if [ "$done_" -eq 1 ]; then cat "$tmp" > "$f"; rm -f "$tmp"; return 0; fi
+  rm -f "$tmp"
+  return 1
+}
