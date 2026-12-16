@@ -30,6 +30,7 @@ playwright-cli attach --cdp=http://localhost:9222
 - Chrome for Testing can also be installed by hand: `npx -y @puppeteer/browsers install chrome@stable --path ~/.local/share/chrome-for-testing`. `npx playwright install chrome-for-testing` works too but puts it in `~/Library/Caches/ms-playwright`; the script looks only under `~/.local/share/chrome-for-testing`.
 - Profiles live in `~/.local/share/chrome-cdp/<name>` (`--profile <name>`, default `default`). Use one profile per service family so logins survive. A running browser is not restarted when the mode differs: quit it first (after checking that no other session uses it), then start again.
 - Chrome 151+ refuses CDP on its default profile, which is why `--user-data-dir` is always set.
+- Extra Chrome flags (a proxy, for example) go through `--chrome-arg --proxy-server=http://host:port`. They apply only when this call starts the browser.
 - If another agent already runs CDP on 9222, attach to it instead of starting a second one, or use another port.
 
 ## Everyday commands

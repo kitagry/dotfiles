@@ -4,20 +4,24 @@
 # The everyday Chrome.app is never used: two instances of the same app make macOS hand links to the
 # wrong one. The browser starts in the background (open -g) so it does not steal focus.
 #
-# Usage: cdp-chrome.sh [--headless] [--profile <name>] [--install] [port=9222]
+# Usage: cdp-chrome.sh [--headless] [--profile <name>] [--chrome-arg <flag>]... [--install] [port=9222]
 #   --profile  profile dir name under ~/.local/share/chrome-cdp/ (default: default). Logins live there.
+#   --chrome-arg  extra Chrome flag, repeatable (e.g. --proxy-server=http://host:8889). Applied only when this
+#              call starts the browser; a browser that is already running is left as it is.
 #   --install  install Chrome for Testing when missing (otherwise exit 1 with the command to run)
 # Exit: 0 running / 1 not installed / 2 CDP did not answer / 64 bad arguments
 set -euo pipefail
 
 headless=0 install=0 port=9222 profile=default
+extra=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --headless) headless=1 ;;
     --install) install=1 ;;
+    --chrome-arg) extra+=("${2:?--chrome-arg needs a flag}"); shift ;;
     --profile) profile="${2:?--profile needs a name}"; shift ;;
     [0-9]*) port="$1" ;;
-    *) echo "Usage: $0 [--headless] [--profile <name>] [--install] [port=9222]" >&2; exit 64 ;;
+    *) echo "Usage: $0 [--headless] [--profile <name>] [--chrome-arg <flag>]... [--install] [port=9222]" >&2; exit 64 ;;
   esac
   shift
 done
@@ -56,6 +60,7 @@ if ! cdp_up; then
   args=(--remote-debugging-port="$port" --user-data-dir="$profile_dir" --profile-directory=Default
     --disable-blink-features=AutomationControlled --no-first-run --no-default-browser-check)
   [ "$headless" = 1 ] && args+=(--headless=new)
+  [ "${#extra[@]}" -gt 0 ] && args+=("${extra[@]}")
   open -g -n -a "$cft" --args "${args[@]}"
   for _ in $(seq 1 20); do
     cdp_up && break
