@@ -18,7 +18,8 @@
 #
 # Exit codes: 0 replied, 1 error, 3 still working at timeout (the message was
 # delivered; check later with task-reply.sh), 4 blocked on a permission prompt
-# or question in the task tab.
+# or question in the task tab, 5 the task tab shows "This session belongs to another
+# organization" (nothing sent; the human answers it in the pane, then ask again).
 set -euo pipefail
 
 usage() {
@@ -48,6 +49,10 @@ pane=$(task_pane "$task")
 if [ -z "$pane" ]; then
   echo "ERROR: no 'task' tab in workspace '$task'" >&2
   exit 1
+fi
+if pane_org_dialog "$pane"; then
+  echo "ERROR: the coordinator's tab ($pane) shows 'This session belongs to another organization'; not sending (Enter would pick Exit). The human has to answer it in the pane" >&2
+  exit 5
 fi
 agent=$(pane_agent "$pane")
 if [ -z "$agent" ]; then

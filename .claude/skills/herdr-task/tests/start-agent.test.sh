@@ -234,4 +234,39 @@ FAKE_PANE_CWD="$tmp/tasks/tk/st" bash "$scripts/start-agent.sh" p1 t-a > /dev/nu
 [ "$(started)" = "agent start t-a --kind claude --pane p1" ]; check "agent: in the status text is not a record" $?
 unset CLAUDE_PROJECTS_DIR CODEX_SESSIONS_DIR
 
+
+# 14. start-claude-agent.sh: the coordinator stays claude; a repo tab goes through the pick.
+setup
+set_sub codex
+bash "$scripts/start-claude-agent.sh" p1 t-task -- --model sonnet > /dev/null 2>&1
+[ "$(started)" = "agent start t-task --kind claude --pane p1 -- --model sonnet" ]; check "start-claude-agent: coordinator stays claude" $?
+setup
+set_sub codex
+FAKE_PANE_CWD="$HERDR_TASKS_ROOT/t/repo-x" bash "$scripts/start-claude-agent.sh" p1 t-repo-x -- --model sonnet > "$tmp/out" 2>&1
+started | grep -q -- "--kind codex" && ! started | grep -q -- "--model"; check "start-claude-agent: repo tab picks codex, drops --model" $?
+grep -q "no prod writes" "$tmp/out"; check "start-claude-agent: codex tab prints the exception reminder" $?
+setup
+set_sub codex
+FAKE_PANE_CWD="$HERDR_TASKS_ROOT/t/repo-x" bash "$scripts/start-claude-agent.sh" p1 t-repo-x --continue > /dev/null 2>&1
+started | grep -q -- "--kind claude"; check "start-claude-agent: --continue of an unrecorded pane stays claude" $?
+setup
+bash "$scripts/start-claude-agent.sh" p1 t-repo-x -- --model sonnet > /dev/null 2>&1
+started | grep -q -- "--kind claude .*--model sonnet"; check "start-claude-agent: no sub agent keeps claude and its args" $?
+
+# 15. send-instruction.sh does not send into an organization dialog.
+setup
+echo "This session belongs to another organization" > "$FAKE_PANE_TEXT"
+bash "$scripts/send-instruction.sh" p1 "hi" > /dev/null 2>&1
+[ $? -eq 5 ]; check "send-instruction: org dialog exits 5" $?
+! grep -q '^agent prompt' "$FAKE_HERDR_LOG"; check "send-instruction: nothing sent into the dialog" $?
+setup
+bash "$scripts/send-instruction.sh" p1 "hi" > /dev/null 2>&1
+check "send-instruction: no dialog sends" $?
+grep -q '^agent prompt' "$FAKE_HERDR_LOG"; check "send-instruction: prompt was sent" $?
+setup
+echo '+ echo "This session belongs to another organization" in a diff on screen' > "$FAKE_PANE_TEXT"
+bash "$scripts/send-instruction.sh" p1 "hi" > /dev/null 2>&1
+check "send-instruction: the phrase mid-line (a diff) is not the dialog" $?
+
+
 exit "$fails"

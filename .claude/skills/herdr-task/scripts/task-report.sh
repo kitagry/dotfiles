@@ -56,9 +56,23 @@ case "$status" in
     exit 4
     ;;
   working)
+    if pane_org_dialog "$target"; then
+      printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$task" "[$from] $(printf '%s' "$message" | tr '\n' ' ')" >> "$inbox"
+      echo "NOTE: the coordinator's tab shows an organization dialog; the report went to $inbox" >&2
+      exit 0
+    fi
     herdr agent prompt "$target" "[$from] $message" > /dev/null
     ;;
   *)
-    "$script_dir/send-instruction.sh" "$target" "[$from] $message"
+    rc=0
+    "$script_dir/send-instruction.sh" "$target" "[$from] $message" || rc=$?
+    if [ "$rc" -eq 5 ]; then
+      # The coordinator's tab waits on the organization dialog: keep the report in the inbox
+      # for master instead of losing it.
+      printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$task" "[$from] $(printf '%s' "$message" | tr '\n' ' ')" >> "$inbox"
+      echo "NOTE: the coordinator's tab shows an organization dialog; the report went to $inbox" >&2
+      exit 0
+    fi
+    exit "$rc"
     ;;
 esac

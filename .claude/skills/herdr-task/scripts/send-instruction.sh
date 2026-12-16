@@ -12,6 +12,10 @@
 # accepts keys, and the prompt is dropped (agent_prompt_stalled with nothing on
 # screen). Retry only when the text is not visible in the pane: if it is, it was
 # submitted, and a retry would send the instruction twice.
+#
+# Exit codes: 0 received, 1 error, 5 the pane shows "This session belongs to another
+# organization" (nothing is sent: the dialog's Enter is Exit and would end the agent;
+# tell master / the human, who answer it in the pane).
 set -euo pipefail
 
 if [ $# -lt 2 ]; then
@@ -22,8 +26,14 @@ fi
 pane_id="$1"
 instruction="$2"
 script_dir=$(dirname "${BASH_SOURCE[0]}")
+source "$script_dir/lib.sh"
 # The first line, truncated, so the check survives the TUI wrapping long text.
 needle=$(printf '%s' "$instruction" | head -1 | cut -c1-20)
+
+if pane_org_dialog "$pane_id"; then
+  echo "ERROR: $pane_id shows 'This session belongs to another organization'; not sending (Enter would pick Exit). Tell master; the human answers it in the pane" >&2
+  exit 5
+fi
 
 out=""
 for _ in 1 2 3 4 5; do

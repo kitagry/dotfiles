@@ -20,7 +20,7 @@ setup() {
   unset YOURTURN_REPLY_STATUS
   export FAKE_PROMPT_LOG="$tmp/prompt.log"
   status="$HERDR_TASKS_ROOT/.reply-status"
-  unset FAKE_AGENT_STATUS FAKE_PROMPT_FAIL
+  unset FAKE_AGENT_STATUS FAKE_PROMPT_FAIL FAKE_ORG_DIALOG
   mkdir -p "$tmp/bin"
   : > "$FAKE_PROMPT_LOG"
   cat > "$tmp/bin/herdr" <<'FAKE'
@@ -39,7 +39,7 @@ case "$1 $2" in
     printf '%s\n' "$4" >> "$FAKE_PROMPT_LOG"
     echo '{"result":{}}' ;;
   "agent wait") echo '{"result":{}}' ;;
-  "pane read") echo '' ;;
+  "pane read") [ "${FAKE_ORG_DIALOG:-}" = 1 ] && echo "This session belongs to another organization" || echo '' ;;
   *) echo "fake herdr: unexpected $*" >&2; exit 1 ;;
 esac
 FAKE
@@ -96,5 +96,11 @@ setup
 bash "$script" t1 "please rebase (reply r-123)" --no-wait > /dev/null 2>&1
 check "no key: exit 0" $?
 [ ! -e "$status" ]; check "no key: nothing recorded" $?
+
+# 7. The organization dialog: exit 5, nothing sent or recorded (its Enter is Exit).
+setup
+FAKE_ORG_DIALOG=1 bash "$script" t1 "t1#2 OK (reply $key)" --no-wait > /dev/null 2>&1
+[ $? -eq 5 ]; check "org dialog: exit 5" $?
+[ ! -s "$FAKE_PROMPT_LOG" ] && [ ! -e "$status" ]; check "org dialog: nothing sent or recorded" $?
 
 exit "$fails"
