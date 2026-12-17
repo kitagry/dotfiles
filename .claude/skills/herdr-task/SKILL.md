@@ -299,6 +299,8 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 
 **1 回限りの予約 (「prod デプロイの 60 分後に確認」など) は CronCreate / ScheduleWakeup でなく `schedule-wake.sh`**: `schedule-wake.sh <task> <+90m | +2h | UTC の ISO 時刻> <そのとき何をするか>` が `<task>/notes/wake-schedule.tsv` に書き、共通の見張り (`watch.common.d/due.sh`、30 分ごと) が時刻を過ぎたら 1 回だけ `[watch] 予約した起こし (...): <やること>` でコーディネーターを起こす (最大 30 分遅れる)。Claude でも codex でも使えて、セッションが切れても残る。
 
+**codex のコーディネーターが自分でできない作業は、master に頼まず、そのタスクの repo tab に回す** (2026-12-17 人間): prod の読み取り (Cloud Logging・Elasticsearch・BigQuery・`kubectl get` / `logs` など) や集計、Claude 固有の skill / MCP が要る作業。渡す先の agent は **利用量に余裕のある agent (`agent-usage.py pick` の結果。`start-agent.sh` を `--agent` なしで起動するとそうなる)**。そのタスクの repo tab があれば `send-instruction.sh` で、無ければ `start-agent.sh <pane> <名前>` で作ってから渡す (repo の tab が要らない集計なら、task dir を cwd にした tab でもよい)。Claude 固有の skill / MCP が要るものだけは `--agent claude`。**prod の読み取りは、人間がそのタスクで OK していれば codex でよい。書き込み・ログイン・秘密の読み出しは従来どおり禁止** (指示に必ず入れる)。**master に頼むのは、人間の判断・人間の作業 (ACTIONS.md に載せる) と、タスクをまたぐことだけ**。master に集計を頼むと master のトークンと人間との会話を食う (knuth-harness・cat1590-registration-metric で起きた)。
+
 **Claude に残すコーディネーター**: CronCreate・ScheduleWakeup・Monitor など Claude の機能が要るタスク (always-on、時刻で動く 1 回限りの処理)、prod を扱う調整役 (prod の書き込み・ログインを人間と詰める)。codex にはこれらが無い。外の変化を待つだけなら watch.d の check (`due.sh` 方式) に置き換えて codex に移す。
 
 ```bash
@@ -311,7 +313,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - 戻すときは `switch-coordinator.sh <task> --agent claude` (Claude の直近の会話を `--continue` で再開)
 
 **codex に回さない作業 (`--agent claude` で起動する)**: pick の結果より作業の種類が優先。
-- prod の操作 (書き込み・ログイン・prod の DB や kubeconfig に触る調査)、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)
+- prod の書き込み・ログイン、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)。prod の読み取りは、人間がそのタスクで OK していれば codex でよい
 - Claude 固有の skill / hook / MCP が要る作業 (`create-pr`・`pr-fix`・`qa-deploy-verify` など Claude の skill で回す PR 対応、Claude の MCP を使う調査)
 - コーディネーター自身 (`<task>-task`) は、マシンの既定 (`coordinator_agent=`) と `.coordinator-agent` の記録に従う (上の「コーディネーターも既定は codex」)。この節の「codex に回さない」は repo の tab の話
 - それ以外 (実装・テスト・CI の失敗・レビュー対応の小〜中の変更) は pick に任せる
