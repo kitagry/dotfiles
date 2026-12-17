@@ -424,7 +424,7 @@ master がタスクの様子を見るとき:
 ~/.claude/skills/herdr-task/scripts/task-ask.sh "$TASK" "<質問>"  # 質問して返答を待つ (既定 600 秒)
 ```
 
-- `task-ask.sh` の返答は Claude Code の会話ログ (`~/.claude/projects/*/<session>.jsonl`) から読む。画面の読み取りではないので、長い返答も欠けない
+- `task-ask.sh` の返答は agent の会話ログ (Claude Code は `~/.claude/projects/*/<session>.jsonl`、codex は `~/.codex/sessions/**/rollout-*.jsonl` の task_complete) から読む。画面の読み取りではないので、長い返答も欠けない
 - 終了コード: 0 返答あり / 3 タイムアウト (指示は届いているので後で `task-reply.sh`) / 4 tab "task" で権限確認や質問が出て止まっている (人間に tab を見てもらう) / 5 tab "task" に「This session belongs to another organization」のダイアログが出ている (何も送らない。Enter が Exit になって agent が終了するため。人間に pane で答えてもらい、master は ACTIONS 🔴 に書く)
 - コーディネーターが作業中なら `task-ask.sh` は拒否する。待たずに積むなら `--no-wait`
 

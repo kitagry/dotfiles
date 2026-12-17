@@ -56,7 +56,7 @@ if pane_org_dialog "$pane"; then
 fi
 agent=$(pane_agent "$pane")
 if [ -z "$agent" ]; then
-  echo "ERROR: no Claude in the task tab ($pane); start it with start-claude-agent.sh $pane $task-task" >&2
+  echo "ERROR: no agent in the task tab ($pane); start it with start-claude-agent.sh $pane $task-task" >&2
   exit 1
 fi
 status=$(printf '%s' "$agent" | jq -r '.agent_status')
