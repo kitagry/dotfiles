@@ -87,7 +87,7 @@ if ! "$script_dir/start-claude-agent.sh" "$pane" "$name" ${cont[@]+"${cont[@]}"}
 fi
 
 if [ "$target" = codex ]; then
-  "$script_dir/send-instruction.sh" "$pane" "[master] あなたはタスク $task のコーディネーター (Claude から codex に切り替えた。以前の会話は引き継がれていない)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置く。読み終えたら現状 3 行を task-report.sh で master に報告する" \
+  "$script_dir/send-instruction.sh" "$pane" "$(coordinator_role_prompt "$task") (Claude から切り替えた。以前の会話は引き継がれていない)" \
     || echo "WARN: switched, but the role instruction was not delivered; send it with send-instruction.sh" >&2
 fi
 echo "switched: $name $cur -> $target (recorded in $task/.coordinator-agent)"

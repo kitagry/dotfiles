@@ -313,4 +313,10 @@ printf 'coordinator_agent=codex\n' > "$XDG_CONFIG_HOME/herdr-task/config"   # no
 bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
 [[ "$(started)" == *"--kind claude"* ]]; check "coordinator: codex default needs sub_agent=codex" $?
 
+# 18. A codex record is not honoured on a machine without sub_agent=codex.
+setup
+mkdir -p "$HERDR_TASKS_ROOT/tk"; echo codex > "$HERDR_TASKS_ROOT/tk/.coordinator-agent"
+bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
+[[ "$(started)" == *"--kind claude"* ]]; check "coordinator: codex record without sub_agent=codex -> claude" $?
+
 exit "$fails"

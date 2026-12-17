@@ -148,6 +148,10 @@ fi
 # human looking at the tab) talks to. stdout is reserved for the eval-able vars.
 if ! "$(dirname "${BASH_SOURCE[0]}")/start-claude-agent.sh" "$pane_id" "$task-task" >&2; then
   echo "WARN: coordinator did not start; run start-claude-agent.sh $pane_id $task-task" >&2
+elif [ "$(coordinator_agent "$task")" = codex ]; then
+  # A codex coordinator has not read SKILL.md: tell it its role (a Claude one gets it from the skill).
+  "$(dirname "${BASH_SOURCE[0]}")/send-instruction.sh" "$pane_id" "$(coordinator_role_prompt "$task")" >&2 \
+    || echo "WARN: the coordinator is up but did not take its role instruction; send it with send-instruction.sh" >&2
 fi
 
 printf "WS_ID=%q\n" "$ws_id"

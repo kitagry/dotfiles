@@ -485,9 +485,17 @@ coordinator_agent() { # <task>
   f="$(tasks_root)/$1/.coordinator-agent"
   [ -f "$f" ] && v=$(tr -d '[:space:]' < "$f")
   case "$v" in
-    codex | claude) echo "$v" ;;
+    # A codex record is honoured only where codex is the machine's sub agent.
+    codex) if [ "$(sub_agent)" = codex ]; then echo codex; else echo claude; fi ;;
+    claude) echo claude ;;
     *) coordinator_default ;;
   esac
+}
+
+# The instruction that tells a codex coordinator its role (it has not read SKILL.md and has no
+# Claude-side hooks).
+coordinator_role_prompt() { # <task>
+  printf '%s' "[master] あなたはタスク $1 のコーディネーター (codex)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置き、1 回限りの予約は schedule-wake.sh を使う。読み終えたら現状 3 行を task-report.sh で master に報告する"
 }
 
 # Writes the record. An empty <agent> removes it (back to the machine default).

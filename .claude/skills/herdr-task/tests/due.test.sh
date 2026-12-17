@@ -19,6 +19,9 @@ two	words" > /dev/null; check "book absolute: exit 0" $?
 rel=$(sed -n 1p "$sched" | cut -f1)
 [[ "$rel" > "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; check "book +90m: in the future" $?
 bash "$book" t tomorrow "x" > /dev/null 2>&1; [ $? -eq 2 ]; check "book: bad time -> exit 2" $?
+bash "$book" t +08m "leading zero" > /dev/null 2>&1; check "book +08m: not read as octal" $?
+bash "$book" t +1mh "x" > /dev/null 2>&1; [ $? -eq 2 ]; check "book: +1mh -> exit 2" $?
+sed -i.bak '$d' "$sched"; rm -f "$sched.bak"
 bash "$book" nope +1m "x" > /dev/null 2>&1; [ $? -ne 0 ]; check "book: unknown task -> error" $?
 
 # due: only the past line is printed, once; the future one stays.
