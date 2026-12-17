@@ -5,7 +5,7 @@
 # carry over, so the new instruction must be complete. A tab that is working or waiting on a
 # prompt is left alone (exit 4).
 #
-# Usage: switch-agent.sh <pane_id> <agent_name> [--agent codex|agy|sub|auto] [-- <agent args>...]
+# Usage: switch-agent.sh <pane_id> <agent_name>   (name: [a-z][a-z0-9_-]{0,31}; reuse the Claude's own name) [--agent codex|agy|sub|auto] [-- <agent args>...]
 #   --agent  the agent to move to (default auto = agent-usage.py pick). When that is claude
 #            (limit, share, no sub agent) nothing is changed (exit 3).
 #   Everything after `--` goes to the new agent (see start-agent.sh).
@@ -32,6 +32,12 @@ while [ $# -gt 0 ]; do
 done
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# herdr rejects other names only after the Claude has been exited, which would leave the pane at a
+# shell, so check it first. A live Claude's own name (herdr agent list) is a valid choice.
+if ! [[ "$name" =~ ^[a-z][a-z0-9_-]{0,31}$ ]]; then
+  echo "ERROR: agent name '$name' is invalid: lowercase letters, digits, '-' or '_', start with a letter, at most 32 characters (nothing changed)" >&2
+  exit 2
+fi
 source "$script_dir/lib.sh"
 
 cwd=$(herdr pane get "$pane" 2> /dev/null | jq -r '.result.pane.cwd // empty' 2> /dev/null)
