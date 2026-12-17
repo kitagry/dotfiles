@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Moves a task's coordinator (the agent in the "task" tab) between Claude and codex when it is idle:
-# records the choice in <tasks_root>/<task>/.coordinator-agent, exits the agent, starts the new one
+# records the choice in <tasks_root>/<task>/.coordinator-agent (codex or claude; no file = the machine default, coordinator_agent= in the herdr-task config), exits the agent, starts the new one
 # in the same pane (start-claude-agent.sh reads the record) and tells a new codex coordinator its
 # role. TASK.md, ACTIONS.md and notes/ stay; the conversation does not carry over, so check that
 # TASK.md holds the decisions first.
@@ -54,7 +54,7 @@ if [ "$target" = codex ] && ! command -v codex > /dev/null 2>&1; then
   echo "ERROR: codex is not installed on this machine; nothing changed" >&2
   exit 2
 fi
-prev=$(coordinator_agent "$task")
+prev=$(tr -d '[:space:]' < "$(tasks_root)/$task/.coordinator-agent" 2> /dev/null || true)  # raw record, "" = none
 set_coordinator_agent "$task" "$target"
 restore() { set_coordinator_agent "$task" "$prev"; }
 
