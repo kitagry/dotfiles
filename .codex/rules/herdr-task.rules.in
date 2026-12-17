@@ -1,0 +1,61 @@
+# Lets a codex agent in a herdr-task tab (coordinator or implementer) run the task scripts and the
+# read-only commands it needs without an approval prompt. An approval prompt leaves the tab
+# "blocked", and nobody is there to answer it: task-ask.sh gives up (exit 4) and reports stall.
+# Generated into ~/.codex/rules/herdr-task.rules by setup_agent_links.sh (@HOME@ is replaced
+# there); edit the template, not the generated file.
+#
+# prefix_rule matches the START of a command, so only the direct form is covered. Writes (git push,
+# gh pr create / merge, ...) still ask: the sandbox and the instruction in the tab decide those.
+
+prefix_rule(pattern=[["@HOME@/.claude/skills/herdr-task/scripts/note.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-report.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/reply-state.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/send-instruction.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/read-pane.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/review-pane.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-ask.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-reply.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-list.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-status.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-add-repo.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/task-adopt.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/start-agent.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/start-claude-agent.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/switch-agent.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/wait-pr-checks.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/codex-review.sh",
+                      "@HOME@/.claude/skills/herdr-task/scripts/codex-draft-review.sh"]],
+            decision="allow",
+            justification="herdr-task scripts")
+prefix_rule(pattern=[["~/.claude/skills/herdr-task/scripts/note.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-report.sh",
+                      "~/.claude/skills/herdr-task/scripts/reply-state.sh",
+                      "~/.claude/skills/herdr-task/scripts/send-instruction.sh",
+                      "~/.claude/skills/herdr-task/scripts/read-pane.sh",
+                      "~/.claude/skills/herdr-task/scripts/review-pane.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-ask.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-reply.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-list.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-status.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-add-repo.sh",
+                      "~/.claude/skills/herdr-task/scripts/task-adopt.sh",
+                      "~/.claude/skills/herdr-task/scripts/start-agent.sh",
+                      "~/.claude/skills/herdr-task/scripts/start-claude-agent.sh",
+                      "~/.claude/skills/herdr-task/scripts/switch-agent.sh",
+                      "~/.claude/skills/herdr-task/scripts/wait-pr-checks.sh",
+                      "~/.claude/skills/herdr-task/scripts/codex-review.sh",
+                      "~/.claude/skills/herdr-task/scripts/codex-draft-review.sh"]],
+            decision="allow",
+            justification="herdr-task scripts")
+
+# Reading herdr state.
+prefix_rule(pattern=["herdr", ["pane", "agent", "tab", "workspace"], ["list", "get", "read"]], decision="allow",
+            justification="read-only herdr")
+
+# Read-only git and gh.
+prefix_rule(pattern=["git", ["status", "log", "diff", "show", "fetch", "rev-parse", "ls-files", "blame"]], decision="allow",
+            justification="read-only git")
+prefix_rule(pattern=["git", "worktree", "list"], decision="allow", justification="read-only git")
+prefix_rule(pattern=["git", "branch", ["--list", "-a", "-r", "--show-current", "-vv"]], decision="allow", justification="read-only git")
+prefix_rule(pattern=["gh", ["pr", "issue"], ["view", "list", "checks", "diff", "status"]], decision="allow",
+            justification="read-only gh")

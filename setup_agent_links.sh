@@ -5,6 +5,7 @@
 #   ~/.codex/AGENTS.md, ~/.gemini/config/AGENTS.md -> .config/agents/AGENTS.md
 #   ~/.codex/skills/herdr-task                     -> .claude/skills/herdr-task
 #   ~/.codex/skills/browser-ops                    -> .claude/skills/browser-ops
+#   ~/.codex/rules/herdr-task.rules                <- .codex/rules/herdr-task.rules.in (generated)
 # agy gets no skill link: it does not list a skill whose directory is a symlink, and it reads
 # ~/.claude/skills/herdr-task/SKILL.md directly when the rules point it there.
 #
@@ -42,5 +43,20 @@ link "$rules" "$HOME/.codex/AGENTS.md"
 link "$rules" "$HOME/.gemini/config/AGENTS.md"
 link "$skill" "$HOME/.codex/skills/herdr-task"
 link "$browser_skill" "$HOME/.codex/skills/browser-ops"
+
+# Approval-free rules for the herdr-task scripts and read-only git / gh / herdr. Generated, not
+# linked, because the rules name full paths under $HOME. A failed write is a failed link.
+rules_src="$DOT_DIRECTORY/.codex/rules/herdr-task.rules.in"
+rules_dst="$HOME/.codex/rules/herdr-task.rules"
+if [[ -f "$rules_src" ]]; then
+  if mkdir -p "$(dirname "$rules_dst")" \
+    && sed "s|@HOME@|$HOME|g" "$rules_src" > "$rules_dst.tmp" \
+    && mv "$rules_dst.tmp" "$rules_dst"; then
+    echo "generated: $rules_dst"
+  else
+    echo "WARN: could not generate $rules_dst" >&2
+    failed=1
+  fi
+fi
 
 exit "$failed"
