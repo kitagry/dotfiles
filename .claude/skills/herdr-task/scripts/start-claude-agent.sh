@@ -2,7 +2,8 @@
 # Starts a tab's agent in an already-open pane and waits until it's idle. Kept so
 # existing allow rules and instructions keep working.
 #
-# - The coordinator (agent name "<task>-task") is always Claude.
+# - The coordinator (agent name "<task>-task") is Claude, unless <task>/.coordinator-agent says codex
+#   (switch-coordinator.sh writes it); then it starts as codex with the tasks root writable.
 # - Any other tab is an implementer: it goes to start-agent.sh without --agent, so
 #   the agent is the one recorded in TASK.md, else what agent-usage.py pick says
 #   (codex while its share and limits allow). A coordinator that still calls this
@@ -35,6 +36,16 @@ done
 
 dir=$(dirname "${BASH_SOURCE[0]}")
 case "$2" in
-  *-task) exec "$dir/start-agent.sh" "$1" "$2" --agent claude "${@:3}" ;;
+  *-task)
+    source "$dir/lib.sh"
+    if [ "$(coordinator_agent "${2%-task}")" = codex ]; then
+      # Claude-only args after -- are dropped; only --continue carries over. The task dir is the
+      # cwd, but ~/tasks/.inbox (reports to master) is above it.
+      cont=()
+      for a in "${@:3}"; do [ "$a" = "--" ] && break; [ "$a" = "--continue" ] && cont=(--continue); done
+      exec "$dir/start-agent.sh" "$1" "$2" --agent codex ${cont[@]+"${cont[@]}"} -- --add-dir "$(tasks_root)"
+    fi
+    exec "$dir/start-agent.sh" "$1" "$2" --agent claude "${@:3}"
+    ;;
   *) HERDR_CLAUDE_ARGS_ONLY=1 exec "$dir/start-agent.sh" "$1" "$2" "${@:3}" ;;
 esac

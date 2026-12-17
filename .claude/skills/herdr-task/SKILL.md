@@ -1,7 +1,7 @@
 ---
 name: herdr-task
 description: タスク単位で herdr workspace を作り、関係する repo の git worktree を tab として並べ、コーディネーター Claude と各 repo の実装 Claude を起動して指示を投げるスキル。「タスクを始めて」「bqls と bqls.nvim をまたいで〜」「複数 repo で〜」「worktree で並列に作業させて」「delegate して」などのリクエスト時、または /herdr-task で起動する。repo が1つだけのタスクにも使う。
-allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*), Bash(~/.claude/skills/herdr-task/scripts/codex-draft-review.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-agent.sh:*)
+allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*), Bash(~/.claude/skills/herdr-task/scripts/codex-draft-review.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-coordinator.sh:*)
 ---
 
 # Task workspace on herdr
@@ -294,6 +294,17 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - codex の既定の sandbox は linked worktree の git dir (元 repo の `.git/worktrees`) と Go のキャッシュに書けないので、`start-agent.sh` が worktree の tab では `--add-dir <元 repo の .git> --add-dir ~/go/pkg --add-dir ~/Library/Caches/go-build` (Linux は `~/.cache/go-build`。無いディレクトリは付けない) を自動で付ける (自分で `--add-dir` を渡したときはそちらだけ)
 - 呼ぶ前に、その tab の今までの作業と次の作業が「codex に回さない作業」でないことを確かめる (prod・秘密・Claude 固有の skill)。該当するなら呼ばず、Claude のまま指示する。コーディネーター自身 (`<task>-task`) と TASK.md に記録の無い pane は対象外 (exit 2)
 - codex の指示に必ず入れること (prod 書き込み・prod ログイン・秘密の禁止。`--add-dir` が要る repo は `--` の後ろ) は新規 tab と同じ。失敗 (exit 1) のときは `start-agent.sh --agent claude --continue` で Claude に戻せる (TASK.md の記録は戻してある)
+
+**コーディネーターを codex にする (試験中、2026-12-17。master が `switch-coordinator.sh` を使う。人間 OK のタスクだけ)**: Claude の消費を減らすため、タスクのコーディネーター (tab task) を codex で動かせる。
+
+```bash
+~/.claude/skills/herdr-task/scripts/switch-coordinator.sh <task> [--agent codex|claude]   # 既定 codex。claude で戻す
+```
+
+- コーディネーターが idle のときだけ (working / blocked は exit 4)。`<task>/.coordinator-agent` に `codex` と記録し (マシン固有・git 管理外)、`/exit` → `start-claude-agent.sh` (記録を読んで codex で、`--add-dir ~/tasks` 付き) → 役割を伝える指示を送る。TASK.md・ACTIONS.md・notes/ は残り、**会話は引き継がれない**ので、先に TASK.md に決定事項が足りているか読む
+- codex のコーディネーターに無いもの: `/loop`・CronCreate・ScheduleWakeup・Monitor・バックグラウンド処理の完了通知・ACTIONS.md を編集するたびの書式検査 hook。外の変化 (PR のレビュー・CI) を待つときは watch.d の check スクリプトを置く (上の「見張り」)。ACTIONS.md を編集したら `actions-lint.sh` を回す
+- task-ask.sh / task-reply.sh は codex の返答も読める (`~/.codex/sessions` の rollout)。承認で止まらないよう `~/.codex/rules/herdr-task.rules` が herdr-task の scripts と読み取りの git / gh / herdr を許可する (`setup_agent_links.sh` が生成)
+- 戻すときは `switch-coordinator.sh <task> --agent claude` (Claude の直近の会話を `--continue` で再開)
 
 **codex に回さない作業 (`--agent claude` で起動する)**: pick の結果より作業の種類が優先。
 - prod の操作 (書き込み・ログイン・prod の DB や kubeconfig に触る調査)、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)

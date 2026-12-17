@@ -468,6 +468,28 @@ pane_agent() {
   herdr agent list | jq -c --arg p "$1" '.result.agents[] | select(.pane_id == $p)' | head -1
 }
 
+# The agent that runs a task's coordinator: "codex" when <tasks_root>/<task>/.coordinator-agent says
+# so, else claude (the default, and what any other content means). Machine-local, not in git.
+coordinator_agent() { # <task>
+  local f
+  f="$(tasks_root)/$1/.coordinator-agent"
+  if [ -f "$f" ] && [ "$(tr -d '[:space:]' < "$f")" = codex ]; then
+    echo codex
+  else
+    echo claude
+  fi
+}
+
+set_coordinator_agent() { # <task> <claude|codex>
+  local f
+  f="$(tasks_root)/$1/.coordinator-agent"
+  if [ "$2" = codex ]; then
+    printf 'codex\n' > "$f"
+  else
+    rm -f "$f"
+  fi
+}
+
 # Prints the transcript (.jsonl) of the agent in <pane>: Claude Code's under ~/.claude/projects,
 # else codex's rollout under ~/.codex/sessions. Located by the session id herdr tracks. Empty if
 # unknown, or before the session's first message (the file is created lazily).
