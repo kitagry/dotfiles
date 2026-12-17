@@ -45,7 +45,7 @@ else
 fi
 
 if [ -z "$target" ] || [ -z "$(pane_agent "$target")" ]; then
-  echo "ERROR: no Claude to report to (pane '${target:-?}')" >&2
+  echo "ERROR: no agent to report to (pane '${target:-?}')" >&2
   exit 1
 fi
 

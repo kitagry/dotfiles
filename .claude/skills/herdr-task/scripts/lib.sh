@@ -487,9 +487,11 @@ pane_transcript() {
   [ "$kind" = codex ] || return 0
   cwd=$(herdr pane get "$1" 2> /dev/null | jq -r '.result.pane.cwd // empty')
   [ -n "$cwd" ] || return 0
-  # Newest first; the first line of a rollout is session_meta with the cwd it started in.
+  # Newest first; the first line of a rollout is session_meta with the cwd it started in. Only
+  # interactive sessions (source "cli") count: `codex exec` runs and review / guardian subagents
+  # write rollouts in the same cwd, and are often newer than the pane's own session.
   for f in $(ls -t "$HOME"/.codex/sessions/*/*/*/rollout-*.jsonl 2> /dev/null | head -50); do
-    if [ "$(head -1 "$f" | jq -r '.payload.cwd // empty' 2> /dev/null)" = "$cwd" ]; then
+    if [ "$(head -1 "$f" | jq -r 'select(.payload.source == "cli") | .payload.cwd // empty' 2> /dev/null)" = "$cwd" ]; then
       best="$f"
       break
     fi

@@ -39,7 +39,7 @@ echo '{"result":{"agents":[{"pane_id":"p1","agent":"claude","agent_session":{"va
 # codex: rollout named with the session id; the reply is task_complete.last_agent_message.
 cx="$HOME/.codex/sessions/2026/12/17/rollout-2026-12-17T10-00-00-sid-codex.jsonl"
 {
-  echo '{"type":"session_meta","payload":{"cwd":"/w/task"}}'
+  echo '{"type":"session_meta","payload":{"cwd":"/w/task","source":"cli"}}'
   echo '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"codex one"}}'
   echo '{"type":"event_msg","payload":{"type":"token_count"}}'
   echo '{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"codex two\nline"}}'
@@ -53,9 +53,13 @@ echo '{"result":{"agents":[{"pane_id":"p2","agent":"codex","agent_session":{"val
 # codex without a session id: the newest rollout started in the pane's cwd.
 echo '{"result":{"agents":[{"pane_id":"p3","agent":"codex","agent_session":null}]}}' > "$FAKE_AGENTS"
 other="$HOME/.codex/sessions/2026/12/17/rollout-2026-12-17T11-00-00-other.jsonl"
-echo '{"type":"session_meta","payload":{"cwd":"/w/other"}}' > "$other"
+echo '{"type":"session_meta","payload":{"cwd":"/w/other","source":"cli"}}' > "$other"
+# A newer exec / subagent rollout in the same cwd must not win.
+sub="$HOME/.codex/sessions/2026/12/17/rollout-2026-12-17T12-00-00-sub.jsonl"
+echo '{"type":"session_meta","payload":{"cwd":"/w/task","source":{"subagent":"review"}}}' > "$sub"
 touch -t 202612171000 "$cx"
 touch -t 202612171100 "$other"
+touch -t 202612171200 "$sub"
 [ "$(FAKE_CWD=/w/task t 'pane_transcript p3')" = "$cx" ]; check "codex: no session id falls back to the cwd" $?
 [ -z "$(FAKE_CWD=/w/nowhere t 'pane_transcript p3')" ]; check "codex: no session id and no rollout for the cwd -> empty" $?
 
