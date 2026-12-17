@@ -36,6 +36,7 @@ case "$1 $2" in
 esac
 FAKE
   chmod +x "$tmp/bin/herdr"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/codex"; chmod +x "$tmp/bin/codex"  # the script checks that codex exists
   export PATH="$tmp/bin:$PATH"
 }
 rec() { cat "$HERDR_TASKS_ROOT/tk/.coordinator-agent" 2> /dev/null; }
