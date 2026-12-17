@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Creates a task directory (~/tasks/<task>) with TASK.md and ACTIONS.md
 # skeletons and a herdr workspace labeled <task> whose first tab ("task") sits
-# at the task directory and runs the coordinator Claude (agent name <task>-task)
+# at the task directory and runs the coordinator (Claude or codex, agent name <task>-task)
 # in its left pane. The right pane shows ACTIONS.md (actions-view.sh, which runs
 # yourturn when installed), the list of things waiting on a human, since humans
 # cannot keep up with the chat.
 # Repos are added later as tabs with task-add-repo.sh.
 #
-# Usage: task-create.sh <task>
+# Usage: task-create.sh <task> [--coordinator codex|claude]
+#   The coordinator is the machine default (coordinator_agent= in the herdr-task config; claude when unset)
+#   unless --coordinator says otherwise (recorded in <task>/.coordinator-agent). Keep claude for a
+#   coordinator that needs CronCreate / ScheduleWakeup / Monitor, or that handles prod.
 #
 # On success, prints to stdout (eval-able):
 #   WS_ID='...'
@@ -18,11 +21,21 @@
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-  echo "usage: $0 <task>" >&2
+  echo "usage: $0 <task> [--coordinator codex|claude]" >&2
   exit 2
 fi
 
 task="$1"
+shift
+coordinator=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --coordinator)
+      [ $# -ge 2 ] && { [ "$2" = codex ] || [ "$2" = claude ]; } || { echo "usage: $0 <task> [--coordinator codex|claude]" >&2; exit 2; }
+      coordinator="$2"; shift 2 ;;
+    *) echo "usage: $0 <task> [--coordinator codex|claude]" >&2; exit 2 ;;
+  esac
+done
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
 
@@ -128,10 +141,17 @@ else
   fi
 fi
 
+# An explicit choice is recorded before the coordinator starts; start-claude-agent.sh reads it.
+[ -z "$coordinator" ] || set_coordinator_agent "$task" "$coordinator"
+
 # The task tab always has a coordinator: it is who the master Claude (and a
 # human looking at the tab) talks to. stdout is reserved for the eval-able vars.
 if ! "$(dirname "${BASH_SOURCE[0]}")/start-claude-agent.sh" "$pane_id" "$task-task" >&2; then
   echo "WARN: coordinator did not start; run start-claude-agent.sh $pane_id $task-task" >&2
+elif [ "$(coordinator_agent "$task")" = codex ]; then
+  # A codex coordinator has not read SKILL.md: tell it its role (a Claude one gets it from the skill).
+  "$(dirname "${BASH_SOURCE[0]}")/send-instruction.sh" "$pane_id" "$(coordinator_role_prompt "$task")" >&2 \
+    || echo "WARN: the coordinator is up but did not take its role instruction; send it with send-instruction.sh" >&2
 fi
 
 printf "WS_ID=%q\n" "$ws_id"

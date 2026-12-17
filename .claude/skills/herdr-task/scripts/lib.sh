@@ -468,26 +468,41 @@ pane_agent() {
   herdr agent list | jq -c --arg p "$1" '.result.agents[] | select(.pane_id == $p)' | head -1
 }
 
-# The agent that runs a task's coordinator: "codex" when <tasks_root>/<task>/.coordinator-agent says
-# so, else claude (the default, and what any other content means). Machine-local, not in git.
-coordinator_agent() { # <task>
-  local f
-  f="$(tasks_root)/$1/.coordinator-agent"
-  if [ -f "$f" ] && [ "$(tr -d '[:space:]' < "$f")" = codex ]; then
-    echo codex
-  else
-    echo claude
-  fi
+# The machine's default coordinator agent: codex when herdr_task_config says coordinator_agent=codex
+# and sub_agent=codex (codex is installed for this machine), else claude.
+coordinator_default() {
+  local f v
+  f=$(herdr_task_config)
+  [ -f "$f" ] || { echo claude; return; }
+  v=$(sed -n 's/^[[:space:]]*coordinator_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1)
+  if [ "$v" = codex ] && [ "$(sub_agent)" = codex ]; then echo codex; else echo claude; fi
 }
 
-set_coordinator_agent() { # <task> <claude|codex>
+# The agent that runs a task's coordinator: what <tasks_root>/<task>/.coordinator-agent says
+# (codex or claude, machine-local, not in git), else the machine's default.
+coordinator_agent() { # <task>
+  local f v=""
+  f="$(tasks_root)/$1/.coordinator-agent"
+  [ -f "$f" ] && v=$(tr -d '[:space:]' < "$f")
+  case "$v" in
+    # A codex record is honoured only where codex is the machine's sub agent.
+    codex) if [ "$(sub_agent)" = codex ]; then echo codex; else echo claude; fi ;;
+    claude) echo claude ;;
+    *) coordinator_default ;;
+  esac
+}
+
+# The instruction that tells a codex coordinator its role (it has not read SKILL.md and has no
+# Claude-side hooks).
+coordinator_role_prompt() { # <task>
+  printf '%s' "[master] あなたはタスク $1 のコーディネーター (codex)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置き、1 回限りの予約は schedule-wake.sh を使う。読み終えたら現状 3 行を task-report.sh で master に報告する"
+}
+
+# Writes the record. An empty <agent> removes it (back to the machine default).
+set_coordinator_agent() { # <task> <claude|codex|"">
   local f
   f="$(tasks_root)/$1/.coordinator-agent"
-  if [ "$2" = codex ]; then
-    printf 'codex\n' > "$f"
-  else
-    rm -f "$f"
-  fi
+  if [ -n "$2" ]; then printf '%s\n' "$2" > "$f"; else rm -f "$f"; fi
 }
 
 # Prints the transcript (.jsonl) of the agent in <pane>: Claude Code's under ~/.claude/projects,

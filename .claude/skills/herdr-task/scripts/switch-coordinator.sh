@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Moves a task's coordinator (the agent in the "task" tab) between Claude and codex when it is idle:
-# records the choice in <tasks_root>/<task>/.coordinator-agent, exits the agent, starts the new one
+# records the choice in <tasks_root>/<task>/.coordinator-agent (codex or claude; no file = the machine default, coordinator_agent= in the herdr-task config), exits the agent, starts the new one
 # in the same pane (start-claude-agent.sh reads the record) and tells a new codex coordinator its
 # role. TASK.md, ACTIONS.md and notes/ stay; the conversation does not carry over, so check that
 # TASK.md holds the decisions first.
@@ -54,7 +54,7 @@ if [ "$target" = codex ] && ! command -v codex > /dev/null 2>&1; then
   echo "ERROR: codex is not installed on this machine; nothing changed" >&2
   exit 2
 fi
-prev=$(coordinator_agent "$task")
+prev=$(tr -d '[:space:]' < "$(tasks_root)/$task/.coordinator-agent" 2> /dev/null || true)  # raw record, "" = none
 set_coordinator_agent "$task" "$target"
 restore() { set_coordinator_agent "$task" "$prev"; }
 
@@ -87,7 +87,7 @@ if ! "$script_dir/start-claude-agent.sh" "$pane" "$name" ${cont[@]+"${cont[@]}"}
 fi
 
 if [ "$target" = codex ]; then
-  "$script_dir/send-instruction.sh" "$pane" "[master] あなたはタスク $task のコーディネーター (Claude から codex に切り替えた。以前の会話は引き継がれていない)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置く。読み終えたら現状 3 行を task-report.sh で master に報告する" \
+  "$script_dir/send-instruction.sh" "$pane" "$(coordinator_role_prompt "$task") (Claude から切り替えた。以前の会話は引き継がれていない)" \
     || echo "WARN: switched, but the role instruction was not delivered; send it with send-instruction.sh" >&2
 fi
 echo "switched: $name $cur -> $target (recorded in $task/.coordinator-agent)"

@@ -297,4 +297,26 @@ bash "$scripts/start-claude-agent.sh" p1 tk-task --continue -- --model sonnet > 
 [ "$(started)" = "agent start tk-task --kind codex --pane p1 -- resume --last --sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request --add-dir $HERDR_TASKS_ROOT" ]
 check "coordinator: record codex -> codex, --continue kept, claude args dropped, tasks root writable" $?
 
+# 17. coordinator_agent= in the config makes codex the default coordinator; a record wins either way.
+setup
+mkdir -p "$HERDR_TASKS_ROOT/tk" "$XDG_CONFIG_HOME/herdr-task"
+printf 'sub_agent=codex\ncoordinator_agent=codex\n' > "$XDG_CONFIG_HOME/herdr-task/config"
+bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
+[[ "$(started)" == *"--kind codex"* ]]; check "coordinator default codex from the config" $?
+echo claude > "$HERDR_TASKS_ROOT/tk/.coordinator-agent"
+: > "$FAKE_HERDR_LOG"
+bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
+[[ "$(started)" == *"--kind claude"* ]]; check "coordinator: a claude record beats the codex default" $?
+rm "$HERDR_TASKS_ROOT/tk/.coordinator-agent"
+printf 'coordinator_agent=codex\n' > "$XDG_CONFIG_HOME/herdr-task/config"   # no sub_agent: codex is not usable here
+: > "$FAKE_HERDR_LOG"
+bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
+[[ "$(started)" == *"--kind claude"* ]]; check "coordinator: codex default needs sub_agent=codex" $?
+
+# 18. A codex record is not honoured on a machine without sub_agent=codex.
+setup
+mkdir -p "$HERDR_TASKS_ROOT/tk"; echo codex > "$HERDR_TASKS_ROOT/tk/.coordinator-agent"
+bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
+[[ "$(started)" == *"--kind claude"* ]]; check "coordinator: codex record without sub_agent=codex -> claude" $?
+
 exit "$fails"

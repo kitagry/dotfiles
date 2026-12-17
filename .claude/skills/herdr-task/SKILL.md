@@ -1,7 +1,7 @@
 ---
 name: herdr-task
 description: タスク単位で herdr workspace を作り、関係する repo の git worktree を tab として並べ、コーディネーター Claude と各 repo の実装 Claude を起動して指示を投げるスキル。「タスクを始めて」「bqls と bqls.nvim をまたいで〜」「複数 repo で〜」「worktree で並列に作業させて」「delegate して」などのリクエスト時、または /herdr-task で起動する。repo が1つだけのタスクにも使う。
-allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*), Bash(~/.claude/skills/herdr-task/scripts/codex-draft-review.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-coordinator.sh:*)
+allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-add-repo.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-adopt.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-status.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-ask.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-reply.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-list.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-loop.sh:*), Bash(~/.claude/skills/herdr-task/scripts/task-report.sh:*), Bash(~/.claude/skills/herdr-task/scripts/note.sh:*), Bash(~/.claude/skills/herdr-task/scripts/reply-state.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-claude-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/start-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/review-pane.sh:*), Bash(~/.claude/skills/herdr-task/scripts/send-instruction.sh:*), Bash(~/.claude/skills/herdr-task/scripts/read-pane.sh:*), Bash(ghq get:*), Bash(ghq list:*), Bash(~/.claude/skills/herdr-task/scripts/codex-draft-review.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-agent.sh:*), Bash(~/.claude/skills/herdr-task/scripts/switch-coordinator.sh:*), Bash(~/.claude/skills/herdr-task/scripts/schedule-wake.sh:*)
 ---
 
 # Task workspace on herdr
@@ -295,13 +295,17 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - 呼ぶ前に、その tab の今までの作業と次の作業が「codex に回さない作業」でないことを確かめる (prod・秘密・Claude 固有の skill)。該当するなら呼ばず、Claude のまま指示する。コーディネーター自身 (`<task>-task`) と TASK.md に記録の無い pane は対象外 (exit 2)
 - codex の指示に必ず入れること (prod 書き込み・prod ログイン・秘密の禁止。`--add-dir` が要る repo は `--` の後ろ) は新規 tab と同じ。失敗 (exit 1) のときは `start-agent.sh --agent claude --continue` で Claude に戻せる (TASK.md の記録は戻してある)
 
-**コーディネーターを codex にする (試験中、2026-12-17。master が `switch-coordinator.sh` を使う。人間 OK のタスクだけ)**: Claude の消費を減らすため、タスクのコーディネーター (tab task) を codex で動かせる。
+**コーディネーター (tab task) も既定は codex (2026-12-17 人間: pisco-validation-creator の試験が成功したので、ガンガン codex でやる)**: Claude の消費を減らすため。マシンの既定は `~/.config/herdr-task/config` の `coordinator_agent=codex` (`sub_agent=codex` も要る。無ければ Claude)。新しいタスクは `task-create.sh <task>` がその既定で起動する。1 つだけ変えるときは `task-create.sh <task> --coordinator claude` か、動いている tab を `switch-coordinator.sh` で切り替える。`<task>/.coordinator-agent` (マシン固有・git 管理外) の記録が既定より優先する。
+
+**1 回限りの予約 (「prod デプロイの 60 分後に確認」など) は CronCreate / ScheduleWakeup でなく `schedule-wake.sh`**: `schedule-wake.sh <task> <+90m | +2h | UTC の ISO 時刻> <そのとき何をするか>` が `<task>/notes/wake-schedule.tsv` に書き、共通の見張り (`watch.common.d/due.sh`、30 分ごと) が時刻を過ぎたら 1 回だけ `[watch] 予約した起こし (...): <やること>` でコーディネーターを起こす (最大 30 分遅れる)。Claude でも codex でも使えて、セッションが切れても残る。
+
+**Claude に残すコーディネーター**: CronCreate・ScheduleWakeup・Monitor など Claude の機能が要るタスク (always-on、時刻で動く 1 回限りの処理)、prod を扱う調整役 (prod の書き込み・ログインを人間と詰める)。codex にはこれらが無い。外の変化を待つだけなら watch.d の check (`due.sh` 方式) に置き換えて codex に移す。
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/switch-coordinator.sh <task> [--agent codex|claude]   # 既定 codex。claude で戻す
 ```
 
-- コーディネーターが idle のときだけ (working / blocked は exit 4)。`<task>/.coordinator-agent` に `codex` と記録し (マシン固有・git 管理外)、`/exit` → `start-claude-agent.sh` (記録を読んで codex で、`--add-dir ~/tasks` 付き) → 役割を伝える指示を送る。TASK.md・ACTIONS.md・notes/ は残り、**会話は引き継がれない**ので、先に TASK.md に決定事項が足りているか読む
+- コーディネーターが idle のときだけ (working / blocked は exit 4)。`<task>/.coordinator-agent` に `codex` と記録し、`/exit` → `start-claude-agent.sh` (記録を読んで codex で、`--add-dir ~/tasks` 付き) → 役割を伝える指示を送る。TASK.md・ACTIONS.md・notes/ は残り、**会話は引き継がれない**ので、先に TASK.md に決定事項が足りているか読む
 - codex のコーディネーターに無いもの: `/loop`・CronCreate・ScheduleWakeup・Monitor・バックグラウンド処理の完了通知・ACTIONS.md を編集するたびの書式検査 hook。外の変化 (PR のレビュー・CI) を待つときは watch.d の check スクリプトを置く (上の「見張り」)。ACTIONS.md を編集したら `actions-lint.sh` を回す
 - task-ask.sh / task-reply.sh は codex の返答も読める (`~/.codex/sessions` の rollout)。承認で止まらないよう `~/.codex/rules/herdr-task.rules` が herdr-task の scripts と読み取りの git / gh / herdr を許可する (`setup_agent_links.sh` が生成)
 - 戻すときは `switch-coordinator.sh <task> --agent claude` (Claude の直近の会話を `--continue` で再開)
@@ -309,7 +313,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 **codex に回さない作業 (`--agent claude` で起動する)**: pick の結果より作業の種類が優先。
 - prod の操作 (書き込み・ログイン・prod の DB や kubeconfig に触る調査)、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)
 - Claude 固有の skill / hook / MCP が要る作業 (`create-pr`・`pr-fix`・`qa-deploy-verify` など Claude の skill で回す PR 対応、Claude の MCP を使う調査)
-- コーディネーター自身 (`<task>-task`)。常に claude
+- コーディネーター自身 (`<task>-task`) は、マシンの既定 (`coordinator_agent=`) と `.coordinator-agent` の記録に従う (上の「コーディネーターも既定は codex」)。この節の「codex に回さない」は repo の tab の話
 - それ以外 (実装・テスト・CI の失敗・レビュー対応の小〜中の変更) は pick に任せる
 
 | agent | 回す作業 |

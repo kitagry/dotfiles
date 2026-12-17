@@ -79,6 +79,6 @@ FAKE_START_FAIL=1 bash "$script" tk > /dev/null 2>&1
 setup idle codex
 echo codex > "$HERDR_TASKS_ROOT/tk/.coordinator-agent"
 bash "$script" tk --agent claude > /dev/null 2>&1
-[ $? -eq 0 ] && [ -z "$(rec)" ] && grep -q '^agent start tk-task --kind claude --pane p1 -- --continue' "$FAKE_LOG"; check "back to claude" $?
+[ $? -eq 0 ] && [ "$(rec)" = claude ] && grep -q '^agent start tk-task --kind claude --pane p1 -- --continue' "$FAKE_LOG"; check "back to claude (explicit record)" $?
 
 exit "$fails"
