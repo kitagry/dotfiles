@@ -495,7 +495,7 @@ coordinator_agent() { # <task>
 # The instruction that tells a codex coordinator its role (it has not read SKILL.md and has no
 # Claude-side hooks).
 coordinator_role_prompt() { # <task>
-  printf '%s' "[master] あなたはタスク $1 のコーディネーター (codex)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置き、1 回限りの予約は schedule-wake.sh を使う。prod の読み取り (Cloud Logging・ES・BigQuery・kubectl の get/logs) や Claude 固有の skill / MCP が要る作業は master に頼まず、この task の Claude の repo tab (無ければ start-agent.sh --agent claude で作る) に send-instruction.sh で回す。master に頼むのは人間の判断・作業とタスクをまたぐことだけ。読み終えたら現状 3 行を task-report.sh で master に報告する"
+  printf '%s' "[master] あなたはタスク $1 のコーディネーター (codex)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置き、1 回限りの予約は schedule-wake.sh を使う。prod の読み取り・集計や Claude 固有の skill / MCP が要る作業は master に頼まず、この task の repo tab (agent は agent-usage.py pick。start-agent.sh を --agent なしで。Claude 固有のものだけ --agent claude) に send-instruction.sh で回す (prod の読み取りは人間がこの task で OK していれば codex でよい。書き込み・ログイン・秘密の読み出しは禁止と指示に入れる)。master に頼むのは人間の判断・作業とタスクをまたぐことだけ。読み終えたら現状 3 行を task-report.sh で master に報告する"
 }
 
 # Writes the record. An empty <agent> removes it (back to the machine default).
