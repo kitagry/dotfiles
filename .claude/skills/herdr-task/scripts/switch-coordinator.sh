@@ -12,7 +12,7 @@
 # 1 the old agent would not exit, or the new one did not start (the record is put back).
 set -uo pipefail
 
-usage() { sed -n 2,13p "$0" >&2; exit 2; }
+usage() { sed -n 2,12p "$0" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 task="$1"; shift
 target=codex
@@ -50,6 +50,10 @@ case "$status" in
   *) echo "NOT SWITCHED: the coordinator is '${status:-no agent}', not idle; try again at a break" >&2; exit 4 ;;
 esac
 
+if [ "$target" = codex ] && ! command -v codex > /dev/null 2>&1; then
+  echo "ERROR: codex is not installed on this machine; nothing changed" >&2
+  exit 2
+fi
 prev=$(coordinator_agent "$task")
 set_coordinator_agent "$task" "$target"
 restore() { set_coordinator_agent "$task" "$prev"; }

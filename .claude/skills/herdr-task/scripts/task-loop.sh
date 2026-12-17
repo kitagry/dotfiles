@@ -25,5 +25,9 @@ if [ -z "$pane" ] || [ -z "$(pane_agent "$pane")" ]; then
   echo "ERROR: no coordinator Claude in the task tab of '$task'" >&2
   exit 1
 fi
+if [ "$(pane_agent "$pane" | jq -r '.agent // empty')" != claude ]; then
+  echo "ERROR: the coordinator of '$task' is not Claude; codex has no /loop. Put a watch.d check script in the task instead" >&2
+  exit 1
+fi
 
 "$script_dir/send-instruction.sh" "$pane" "/loop $interval タスク $task の定期チェック。各 repo の tab の状況を herdr-task スキルの read-pane.sh と task-status.sh で確認して。止まっている tab (確認待ち、エラー、指示待ち、レビュー対応漏れ) があれば対応し、TASK.md の Repos の行末の状況 (PR、状態) を更新して。人間の判断が要ることは返答の最後に「確認したいこと」として書いて。変化がなければ短く「変化なし」とだけ返して。全 tab の PR が merge されたら報告して loop を止めて。"
