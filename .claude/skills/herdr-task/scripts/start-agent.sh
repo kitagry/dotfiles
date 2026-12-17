@@ -147,10 +147,17 @@ case "$agent" in
     # Unless the caller chose its own --add-dir, allow those (not the whole home).
     if ! has_arg '--add-dir' '--add-dir=*'; then
       wt_cwd=$(herdr pane get "$pane_id" 2> /dev/null | jq -r '.result.pane.cwd // empty' 2> /dev/null || true)
-      common=$(git -C "${wt_cwd:-.}" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || true)
-      gitdir=$(git -C "${wt_cwd:-.}" rev-parse --path-format=absolute --git-dir 2> /dev/null || true)
-      if [ -n "$common" ] && [ "$common" != "$gitdir" ]; then
-        agent_cmd+=(--add-dir "$common" --add-dir "$HOME/go/pkg" --add-dir "$HOME/Library/Caches/go-build")
+      # No pane cwd = no answer: git -C . would inspect the caller's repo, not the pane's.
+      if [ -n "$wt_cwd" ]; then
+        common=$(git -C "$wt_cwd" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || true)
+        gitdir=$(git -C "$wt_cwd" rev-parse --path-format=absolute --git-dir 2> /dev/null || true)
+        if [ -n "$common" ] && [ "$common" != "$gitdir" ]; then
+          agent_cmd+=(--add-dir "$common")
+          # Only caches that exist (macOS and Linux locations): a missing --add-dir path may stop codex.
+          for d in "$HOME/go/pkg" "$HOME/Library/Caches/go-build" "$HOME/.cache/go-build"; do
+            [ -d "$d" ] && agent_cmd+=(--add-dir "$d")
+          done
+        fi
       fi
     fi
     ;;

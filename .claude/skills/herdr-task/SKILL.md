@@ -291,7 +291,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 
 - `switch-agent.sh` は、tab が idle か確かめる → `agent-usage.py pick` が claude ならそのまま (exit 3) → Claude に `/exit` → TASK.md の行に `agent: codex` を記録 → `start-agent.sh --agent codex` で同じ pane に起動する。worktree のファイルはそのまま残る。**会話は引き継がれない**ので、続きの指示にはこれまでの経緯・PR・ブランチ・残りの作業を書く (指示は完結させる)
 - 名前 (`$TASK-<tab label>`) は herdr の制約で小文字英数字・`-`・`_`、32 文字以内。長くなるときは、動いている Claude の名前 (`herdr agent list` の `name`) をそのまま使う。不正な名前は Claude を終わらせる前に exit 2 で止まる
-- codex の既定の sandbox は linked worktree の git dir (元 repo の `.git/worktrees`) と Go のキャッシュに書けないので、`start-agent.sh` が worktree の tab では `--add-dir <元 repo の .git> --add-dir ~/go/pkg --add-dir ~/Library/Caches/go-build` を自動で付ける (自分で `--add-dir` を渡したときはそちらだけ)
+- codex の既定の sandbox は linked worktree の git dir (元 repo の `.git/worktrees`) と Go のキャッシュに書けないので、`start-agent.sh` が worktree の tab では `--add-dir <元 repo の .git> --add-dir ~/go/pkg --add-dir ~/Library/Caches/go-build` (Linux は `~/.cache/go-build`。無いディレクトリは付けない) を自動で付ける (自分で `--add-dir` を渡したときはそちらだけ)
 - 呼ぶ前に、その tab の今までの作業と次の作業が「codex に回さない作業」でないことを確かめる (prod・秘密・Claude 固有の skill)。該当するなら呼ばず、Claude のまま指示する。コーディネーター自身 (`<task>-task`) と TASK.md に記録の無い pane は対象外 (exit 2)
 - codex の指示に必ず入れること (prod 書き込み・prod ログイン・秘密の禁止。`--add-dir` が要る repo は `--` の後ろ) は新規 tab と同じ。失敗 (exit 1) のときは `start-agent.sh --agent claude --continue` で Claude に戻せる (TASK.md の記録は戻してある)
 

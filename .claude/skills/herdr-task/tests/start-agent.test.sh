@@ -273,6 +273,7 @@ check "send-instruction: the phrase mid-line (a diff) is not the dialog" $?
 setup
 git init -q "$tmp/main" && git -C "$tmp/main" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i \
   && git -C "$tmp/main" worktree add -q "$tmp/wt" -b wtb
+mkdir -p "$HOME/go/pkg" "$HOME/Library/Caches/go-build"
 export FAKE_PANE_CWD="$tmp/wt"
 bash "$scripts/start-agent.sh" p1 t-a --agent codex > /dev/null 2>&1
 [[ "$(started)" == *"--add-dir $tmp/main/.git --add-dir $HOME/go/pkg --add-dir $HOME/Library/Caches/go-build"* ]]
