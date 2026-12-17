@@ -269,4 +269,21 @@ bash "$scripts/send-instruction.sh" p1 "hi" > /dev/null 2>&1
 check "send-instruction: the phrase mid-line (a diff) is not the dialog" $?
 
 
+# 16. codex in a linked worktree gets the main repo's git dir and the Go caches; its own --add-dir wins.
+setup
+git init -q "$tmp/main" && git -C "$tmp/main" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i \
+  && git -C "$tmp/main" worktree add -q "$tmp/wt" -b wtb
+mkdir -p "$HOME/go/pkg" "$HOME/Library/Caches/go-build"
+export FAKE_PANE_CWD="$tmp/wt"
+bash "$scripts/start-agent.sh" p1 t-a --agent codex > /dev/null 2>&1
+[[ "$(started)" == *"--add-dir $tmp/main/.git --add-dir $HOME/go/pkg --add-dir $HOME/Library/Caches/go-build"* ]]
+check "codex: linked worktree gets --add-dir for the git dir and Go caches" $?
+bash "$scripts/start-agent.sh" p1 t-b --agent codex -- --add-dir /x > /dev/null 2>&1
+[[ "$(grep 't-b' "$FAKE_HERDR_LOG" | grep 'agent start')" != *"go-build"* ]]
+check "codex: an explicit --add-dir is left alone" $?
+bash "$scripts/start-agent.sh" p1 t-c --agent claude > /dev/null 2>&1
+[[ "$(grep 'agent start t-c' "$FAKE_HERDR_LOG")" != *"--add-dir"* ]]
+check "claude: no --add-dir" $?
+unset FAKE_PANE_CWD
+
 exit "$fails"

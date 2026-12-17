@@ -93,4 +93,12 @@ setup idle
 bash "$script" p1 t-repo-1 -- --add-dir /x > /dev/null 2>&1
 grep -q '^agent start .*--add-dir /x' "$FAKE_LOG"; check "args after -- passed" $?
 
+# 7. A name herdr would reject (too long, upper case) stops before the Claude is exited.
+setup idle
+bash "$script" p1 some-long-task-name-with-a-long-tab-label > /dev/null 2>&1
+[ $? -eq 2 ] && ! grep -q 'send-keys' "$FAKE_LOG"; check "name over 32 chars: exit 2, nothing sent" $?
+setup idle
+bash "$script" p1 Bad_Name > /dev/null 2>&1
+[ $? -eq 2 ] && ! grep -q 'send-keys' "$FAKE_LOG"; check "upper case name: exit 2, nothing sent" $?
+
 exit "$fails"

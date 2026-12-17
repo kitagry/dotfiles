@@ -6,6 +6,7 @@
 # prompt is left alone (exit 4).
 #
 # Usage: switch-agent.sh <pane_id> <agent_name> [--agent codex|agy|sub|auto] [-- <agent args>...]
+#   <agent_name> must match [a-z][a-z0-9_-]{0,31} (herdr's rule); reuse the Claude's own name.
 #   --agent  the agent to move to (default auto = agent-usage.py pick). When that is claude
 #            (limit, share, no sub agent) nothing is changed (exit 3).
 #   Everything after `--` goes to the new agent (see start-agent.sh).
@@ -18,7 +19,7 @@
 # not exit, or the new agent did not start (the TASK.md record is put back).
 set -uo pipefail
 
-usage() { sed -n 2,18p "$0" >&2; exit 2; }
+usage() { sed -n 2,19p "$0" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 pane="$1" name="$2"; shift 2
 agent=auto
@@ -32,6 +33,12 @@ while [ $# -gt 0 ]; do
 done
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# herdr rejects other names only after the Claude has been exited, which would leave the pane at a
+# shell, so check it first. A live Claude's own name (herdr agent list) is a valid choice.
+if ! [[ "$name" =~ ^[a-z][a-z0-9_-]{0,31}$ ]]; then
+  echo "ERROR: agent name '$name' is invalid: lowercase letters, digits, '-' or '_', start with a letter, at most 32 characters (nothing changed)" >&2
+  exit 2
+fi
 source "$script_dir/lib.sh"
 
 cwd=$(herdr pane get "$pane" 2> /dev/null | jq -r '.result.pane.cwd // empty' 2> /dev/null)
@@ -71,7 +78,9 @@ restore() { set_recorded_agent "$cwd" "$cur" > /dev/null 2>&1; }
 herdr pane send-text "$pane" "/exit" > /dev/null 2>&1
 herdr agent send-keys "$pane" enter > /dev/null 2>&1
 gone=0
-for _ in $(seq 1 20); do
+# A Claude with background tasks asks 'Exit and stop tasks?' (Enter takes the default) and can need
+# well over 20 seconds to go, so wait up to a minute.
+for _ in $(seq 1 60); do
   # A failed `herdr agent list` must not read as "the agent is gone": codex would then be typed
   # into the Claude that is still running.
   list=$(herdr agent list 2> /dev/null) || { sleep 1; continue; }
