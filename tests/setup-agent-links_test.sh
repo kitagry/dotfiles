@@ -57,6 +57,11 @@ all_linked "$h"; check "fresh: all links point into the repo" $?
 [ ! -e "$h/.gemini/config/skills/herdr-task" ] && [ ! -L "$h/.gemini/config/skills/herdr-task" ]
 check "fresh: no agy skill link" $?
 
+# The herdr-task rules are generated with $HOME filled in.
+[ -f "$h/.codex/rules/herdr-task.rules" ] && grep -q "$h/.claude/skills/herdr-task/scripts/note.sh" "$h/.codex/rules/herdr-task.rules" \
+  && ! grep -q '@HOME@' "$h/.codex/rules/herdr-task.rules"
+check "fresh: herdr-task.rules generated with HOME replaced" $?
+
 # 2. Running again changes nothing and still succeeds.
 run "$h"
 check "rerun: exit 0" "$code"
