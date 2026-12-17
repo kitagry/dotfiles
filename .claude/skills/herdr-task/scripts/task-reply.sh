@@ -23,7 +23,7 @@ if [ -z "$pane" ]; then
 fi
 agent=$(pane_agent "$pane")
 if [ -z "$agent" ]; then
-  echo "ERROR: no Claude in the task tab ($pane)" >&2
+  echo "ERROR: no agent in the task tab ($pane)" >&2
   exit 1
 fi
 

@@ -468,29 +468,57 @@ pane_agent() {
   herdr agent list | jq -c --arg p "$1" '.result.agents[] | select(.pane_id == $p)' | head -1
 }
 
-# Prints the Claude Code transcript (.jsonl) of the agent in <pane>, located
-# by the session id herdr tracks. Empty if unknown, or before the session's
-# first message (Claude Code creates the file lazily).
+# Prints the transcript (.jsonl) of the agent in <pane>: Claude Code's under ~/.claude/projects,
+# else codex's rollout under ~/.codex/sessions. Located by the session id herdr tracks. Empty if
+# unknown, or before the session's first message (the file is created lazily).
+# A codex pane can have no session id (its SessionStart hook did not report one): then the newest
+# rollout started in the pane's cwd is used.
 pane_transcript() {
-  local sid f
-  sid=$(pane_agent "$1" | jq -r '.agent_session.value // empty')
-  [ -n "$sid" ] || return 0
-  for f in "$HOME"/.claude/projects/*/"$sid".jsonl; do
-    [ -f "$f" ] && printf '%s\n' "$f" && return 0
+  local info sid kind cwd f best=""
+  info=$(pane_agent "$1")
+  sid=$(printf '%s' "$info" | jq -r '.agent_session.value // empty')
+  kind=$(printf '%s' "$info" | jq -r '.agent // empty')
+  if [ -n "$sid" ]; then
+    for f in "$HOME"/.claude/projects/*/"$sid".jsonl "$HOME"/.codex/sessions/*/*/*/rollout-*-"$sid".jsonl; do
+      [ -f "$f" ] && printf '%s\n' "$f" && return 0
+    done
+    return 0
+  fi
+  [ "$kind" = codex ] || return 0
+  cwd=$(herdr pane get "$1" 2> /dev/null | jq -r '.result.pane.cwd // empty')
+  [ -n "$cwd" ] || return 0
+  # Newest first; the first line of a rollout is session_meta with the cwd it started in.
+  for f in $(ls -t "$HOME"/.codex/sessions/*/*/*/rollout-*.jsonl 2> /dev/null | head -50); do
+    if [ "$(head -1 "$f" | jq -r '.payload.cwd // empty' 2> /dev/null)" = "$cwd" ]; then
+      best="$f"
+      break
+    fi
   done
+  [ -n "$best" ] && printf '%s\n' "$best"
   return 0
 }
 
 # Prints the text of the last assistant message in <transcript> that has
-# text, looking only at lines after <skip_lines>.
+# text, looking only at lines after <skip_lines>. Reads a codex rollout (named
+# rollout-*.jsonl) through its turn-completed events, which hold the final message of the turn.
 last_assistant_text() {
   local file="$1" skip="${2:-0}"
-  # -c keeps each message on one line so `tail -1` picks a whole message.
-  tail -n +"$((skip + 1))" "$file" \
-    | jq -c 'select(.type == "assistant")
-             | [.message.content[]? | select(.type == "text") | .text] | join("")
-             | select(. != "")' 2>/dev/null \
-    | tail -1 | jq -r .
+  case "$(basename "$file")" in
+    rollout-*)
+      tail -n +"$((skip + 1))" "$file" \
+        | jq -c 'select(.type == "event_msg" and .payload.type == "task_complete")
+                 | .payload.last_agent_message | select(. != null and . != "")' 2> /dev/null \
+        | tail -1 | jq -r .
+      ;;
+    *)
+      # -c keeps each message on one line so `tail -1` picks a whole message.
+      tail -n +"$((skip + 1))" "$file" \
+        | jq -c 'select(.type == "assistant")
+                 | [.message.content[]? | select(.type == "text") | .text] | join("")
+                 | select(. != "")' 2> /dev/null \
+        | tail -1 | jq -r .
+      ;;
+  esac
 }
 
 # Succeeds when the pane shows Claude Code's "This session belongs to another organization"
