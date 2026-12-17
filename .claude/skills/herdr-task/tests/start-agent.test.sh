@@ -286,4 +286,15 @@ bash "$scripts/start-agent.sh" p1 t-c --agent claude > /dev/null 2>&1
 check "claude: no --add-dir" $?
 unset FAKE_PANE_CWD
 
+# 16. The coordinator follows <task>/.coordinator-agent: codex gets the tasks root writable, Claude args dropped.
+setup
+mkdir -p "$HERDR_TASKS_ROOT/tk"
+bash "$scripts/start-claude-agent.sh" p1 tk-task --continue -- --model sonnet > /dev/null 2>&1
+[ "$(started)" = "agent start tk-task --kind claude --pane p1 -- --continue --model sonnet" ]; check "coordinator: no record -> claude" $?
+setup
+mkdir -p "$HERDR_TASKS_ROOT/tk"; echo codex > "$HERDR_TASKS_ROOT/tk/.coordinator-agent"; set_sub codex
+bash "$scripts/start-claude-agent.sh" p1 tk-task --continue -- --model sonnet > /dev/null 2>&1
+[ "$(started)" = "agent start tk-task --kind codex --pane p1 -- resume --last --sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request --add-dir $HERDR_TASKS_ROOT" ]
+check "coordinator: record codex -> codex, --continue kept, claude args dropped, tasks root writable" $?
+
 exit "$fails"
