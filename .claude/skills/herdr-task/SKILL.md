@@ -299,6 +299,8 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 
 **1 回限りの予約 (「prod デプロイの 60 分後に確認」など) は CronCreate / ScheduleWakeup でなく `schedule-wake.sh`**: `schedule-wake.sh <task> <+90m | +2h | UTC の ISO 時刻> <そのとき何をするか>` が `<task>/notes/wake-schedule.tsv` に書き、共通の見張り (`watch.common.d/due.sh`、30 分ごと) が時刻を過ぎたら 1 回だけ `[watch] 予約した起こし (...): <やること>` でコーディネーターを起こす (最大 30 分遅れる)。Claude でも codex でも使えて、セッションが切れても残る。
 
+**codex のコーディネーターが自分でできない作業は、master に頼まず、そのタスクの Claude の repo tab に回す** (2026-12-17 人間): prod の読み取り (Cloud Logging・Elasticsearch・BigQuery・`kubectl get` / `logs` など)、Claude 固有の skill / MCP が要る作業 (`create-pr`・`pr-fix`・`qa-deploy-verify`・GitHub / GitLab / Slack の MCP など)。そのタスクに Claude の repo tab があればそこに `send-instruction.sh` で渡し、無ければ `start-agent.sh <pane> <名前> --agent claude` で作ってから渡す (repo の tab が要らない集計なら、task dir を cwd にした tab でもよい)。**master に頼むのは、人間の判断・人間の作業 (ACTIONS.md に載せる) と、タスクをまたぐことだけ**。master に集計を頼むと master のトークンと人間との会話を食う (knuth-harness・cat1590-registration-metric で起きた)。prod の書き込み・ログインは今まで通り人間 (ACTIONS.md)。
+
 **Claude に残すコーディネーター**: CronCreate・ScheduleWakeup・Monitor など Claude の機能が要るタスク (always-on、時刻で動く 1 回限りの処理)、prod を扱う調整役 (prod の書き込み・ログインを人間と詰める)。codex にはこれらが無い。外の変化を待つだけなら watch.d の check (`due.sh` 方式) に置き換えて codex に移す。
 
 ```bash
