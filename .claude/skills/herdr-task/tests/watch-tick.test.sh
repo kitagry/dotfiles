@@ -232,6 +232,7 @@ check "install: exit 0" $?
 plist="$LAUNCH_AGENTS_DIR/com.herdr-task.watch.plist"
 [ -f "$plist" ] && plutil -lint "$plist" > /dev/null 2>&1; check "install: valid plist" $?
 grep -q '<integer>1800</integer>' "$plist"; check "install: StartInterval 1800" $?
+grep -q "<key>RunAtLoad</key><true/>" "$plist"; check "install: run on login" $?
 grep -q 'watch-tick.sh' "$plist"; check "install: runs watch-tick.sh" $?
 grep -q 'bootstrap' "$FAKE_LAUNCHCTL_LOG"; check "install: launchctl bootstrap" $?
 bash "$install" > /dev/null 2>&1
