@@ -55,6 +55,8 @@ FAKE
     printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/plutil"
     chmod +x "$tmp/bin/plutil"
   fi
+  printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/herdr"
+  chmod +x "$tmp/bin/herdr"
   export PATH="$tmp/bin:$PATH"
 }
 

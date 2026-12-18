@@ -167,6 +167,11 @@ run_task() { # <task dir>
   wake "$task" "[watch] $msg"
 }
 
+# A login tick may precede the herdr server. Never block the task checks on it.
+if [ -x "$script_dir/actions-restore.py" ]; then
+  run_with_timeout "$script_dir/actions-restore.py" check 2>>"$log" || log_line "ACTIONS pane check unavailable"
+fi
+
 has_common=0
 has_checks "$common_dir" && has_common=1
 for dir in "$root"/*/; do

@@ -122,7 +122,7 @@ view_cmd="'$view_quoted' ACTIONS.md"
 if [ ! -x "$view_script" ]; then
   echo "WARN: $view_script is missing or not executable; no ACTIONS.md pane (re-run install.sh)" >&2
 elif ! view_json=$(herdr pane split "$pane_id" --direction right --ratio 0.65 \
-  --cwd "$dir" --no-focus) \
+  --cwd "$dir" --env HERDR_ACTIONS_CREATING=1 --no-focus) \
   || ! view_pane=$(printf '%s' "$view_json" | jq -er '.result.pane.pane_id // empty' 2>/dev/null); then
   echo "WARN: failed to split the task tab for the ACTIONS.md pane: ${view_json:-}" >&2
 else
