@@ -53,6 +53,7 @@ install_launchd() {
     <string>/bin/bash</string>
     <string>$(xml_escape "$script_dir/watch-tick.sh")</string>
   </array>
+  <key>RunAtLoad</key><true/>
   <key>StartInterval</key><integer>1800</integer>
   <key>EnvironmentVariables</key>
   <dict>
