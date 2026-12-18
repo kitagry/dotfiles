@@ -63,6 +63,30 @@ allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(
 - **気づいたことは書き留める** (`note.sh "<文>" [--said] [--applied] [--repo owner/repo]`)。master・コーディネーター・実装担当の誰でも、次に同じ場面で知っていたら得をすることを価値を選ばずに 1 行。`${NOTEBOOK_DIR:-~/notebook}/notes/<今日>.md` に `- HH:MM <文> {src, task, tab, state[, repo]}` (行末は YAML の flow mapping) で追記され、夜の夢のジョブが memory や repo の心得に振り分ける。task / tab は自動で入る (タスクの外は master なら `master`、それ以外は `task: none` と cwd の名前)
 - **聞かれるまで待たない**。コーディネーターは `/loop` (`task-loop.sh`) で自分の tab を定期チェックし、master も定期実行 (CronCreate、15 分ごと程度) で `task-list.sh` / `task-reply.sh` を見回って、要対応や節目の変化だけを人間に報告する
 
+## Before pausing work
+
+Before deciding to stop a step, run `task-report.sh` from the repo tab. Include the affected step, why it depends on the prerequisite and the evidence, alternatives, work that can continue in parallel, and the condition for resuming. Continue independent work within the agreed scope. Ordinary CI and scheduled waits use the existing wait procedures.
+
+For example, if a release is missing, report “Publishing needs the new API per the build error. The release is unavailable. We could use the previous API. Tests and docs can proceed. Resume publishing when the release lands or the owner approves the fallback.”
+
+The coordinator forwards all five points to master via `task-report.sh` before accepting the pause. Master checks the dependency and identifies work to continue. Only on master's direction, for an actual stop a human decision can unblock, edit the original task's ACTIONS.md. Insert `🚧 ` immediately after the existing 🔴/🟠/🟢 ID. State the step, cause, decision maker and decision on the first line. Keep evidence and alternatives indented. Never mark routine questions, CI or timed waits, ⏳ or ✅.
+
+<!-- blocked -->
+```markdown
+## 🔴 急ぎ
+## 🟠 今週
+- **🟠 3 🚧 Publishing stopped because the release is missing. Can the owner approve the previous API for [sample#42](https://github.com/example/sample/pull/42)?**
+  - The build requires the new API. The previous API still passes tests.
+## 🟢 時間があるとき
+## ⏳ 待ち (人間の作業なし)
+## ✅ 済み
+```
+<!-- end -->
+
+Keep the five sections. The yourturn shortcut references the same item. Preserve its ID, links, count and R reply tracking. Do not edit the aggregate or duplicate the question. A successful reply to this marked question hides the shortcut during sent / relayed / acked. Leave failed sends retryable. Earlier replies to unmarked or different questions do not count.
+
+On receiving the answer or when the stop clears, immediately remove `🚧 ` at the source, update status and report back to master. Finish the old item and allocate a fresh number before asking the same question again. To verify an update, run `bash tests/blockers.test.sh` from the skill directory with htask installed. Set MARKS_LINT to the absolute path of master's actions-marks-lint.py to also check the five sections.
+
 ## 変化があったときだけコーディネーターを起こす (共通の見張り)
 
 PR のレビューや CI のように「外で変わるもの」を待つとき、コーディネーターが `sleep` や `/loop` で張り付く代わりに、**チェックスクリプトを置くだけ**で共通の見張りが拾う。
@@ -393,6 +417,8 @@ agy への指示に必ず入れること:
 ```
 タスク <TASK> のコーディネーターをお願いします。TASK.md を読んでください。
 
+- Before accepting a pause, forward the step, dependency and evidence, alternatives, parallel work and resume condition to master via task-report.sh. Continue independent agreed work. Follow the skill’s “Before pausing work” section for source edits. Only mark human decisions confirmed by master with 🚧 after the ID. Clear it on answer or resolution. Pass the reporting rule to each repo agent. Exclude ordinary CI and scheduled waits.
+
 - 既存の Claude の repo tab が idle で、渡す作業が prod・秘密・Claude 固有の skill を要さないなら、Claude のまま指示せず herdr-task スキルの switch-agent.sh で codex に起こし直してから指示を送って (作業途中の tab はそのまま。手順は SKILL.md の「既存の Claude の repo tab に新しい実装作業を渡すとき」)。
 - 各 repo の tab を herdr-task スキルの start-agent.sh で起動し (agent は task-add-repo.sh が agent-usage.py pick で決めて TASK.md に記録する。`--agent` を付けるのは prod・秘密に触る作業で claude にするときと、人間が指定したときだけ。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
 - repo をまたぐ決定事項 (インターフェイス、merge 順) と各 tab の状況 (PR、状態) は TASK.md に書いて。
@@ -410,6 +436,8 @@ agy への指示に必ず入れること:
 ```
 
 #### 各 repo の実装担当への指示
+
+- Include this in every assignment. “Before pausing, use task-report.sh to report the step, dependency and evidence, alternatives, parallel work and resume condition. Continue independent agreed work. Exclude ordinary CI and scheduled waits.”
 
 repo 単体で完結する形にする:
 
