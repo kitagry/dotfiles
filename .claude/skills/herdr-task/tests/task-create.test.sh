@@ -43,7 +43,7 @@ check() { # <name> <condition exit code>
 setup
 bash "$script" t1 > /dev/null 2>&1
 check "create: exit 0" $?
-grep -qx 'pane split p1 --direction right --ratio 0.65 --cwd '"$HERDR_TASKS_ROOT"'/t1 --no-focus' "$FAKE_HERDR_LOG"; check "create: tab split" $?
+grep -qx 'pane split p1 --direction right --ratio 0.65 --cwd '"$HERDR_TASKS_ROOT"'/t1 --env HERDR_ACTIONS_CREATING=1 --no-focus' "$FAKE_HERDR_LOG"; check "create: tab split" $?
 view=$(cd "$scripts" && pwd)/actions-view.sh
 grep -qxF "pane run p2 '$view' ACTIONS.md" "$FAKE_HERDR_LOG"; check "create: actions-view.sh started in the right pane" $?
 

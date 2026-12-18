@@ -86,3 +86,19 @@ Check:
 
 Close the throwaway task with `task-close.sh codex-tab-test --force` (asks for
 confirmation) and delete its branch.
+
+### Restoring ACTIONS panes
+
+At the first interactive fish prompt, the shell checks its own pane ID,
+shell PID, ACTIONS label, workspace, tab and directory. A task viewer uses
+`actions-view.sh`. The master workspace uses
+`~/go/src/github.com/kitagry/master/bin/actions-pane.sh` so its rebuild loop
+also resumes. The first shell of a newly created split gets
+`HERDR_ACTIONS_CREATING=1` because task creation already starts its viewer.
+Herdr drops split environment overrides when restoring panes.
+
+Quitting the viewer leaves the shell available. The periodic watcher never
+types into an existing pane. It reports shells that appear to have missed
+restoration to the master inbox once per terminal and shell PID. A viewer
+that ran and exited before the first check may also trigger this reminder.
+If the server is still starting at login, the next tick checks again.

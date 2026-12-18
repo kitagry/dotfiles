@@ -15,3 +15,14 @@ if test "$HERDR_ENV" = 1; and test -z "$HERDR_TASK"
         end
     end
 end
+
+# Restored shells need the viewer only once. Exiting it must return to fish.
+if status is-interactive; and test "$HERDR_ENV" = 1; and test -n "$HERDR_PANE_ID"; and test "$HERDR_ACTIONS_CREATING" != 1
+    function __herdr_restore_actions_once --on-event fish_prompt
+        functions -e __herdr_restore_actions_once
+        set -l restore $HOME/.claude/skills/herdr-task/scripts/actions-restore.py
+        if test -x "$restore"; and type -q herdr; and type -q python3
+            "$restore" start $fish_pid
+        end
+    end
+end
