@@ -41,9 +41,15 @@ case "$2" in
     if [ "$(coordinator_agent "${2%-task}")" = codex ]; then
       # Claude-only args after -- are dropped; only --continue carries over. The task dir is the
       # cwd, but ~/tasks/.inbox (reports to master) is above it.
+      expected=$(task_dir "${2%-task}")
+      actual=$(herdr pane get "$1" | jq -er '.result.pane | .foreground_cwd // .cwd // empty')
+      if [ -z "$actual" ] || [ ! "$actual" -ef "$expected" ]; then
+        echo "ERROR: coordinator $2 expects $expected, pane $1 is in ${actual:-unknown}" >&2
+        exit 1
+      fi
       cont=()
       for a in "${@:3}"; do [ "$a" = "--" ] && break; [ "$a" = "--continue" ] && cont=(--continue); done
-      exec "$dir/start-agent.sh" "$1" "$2" --agent codex ${cont[@]+"${cont[@]}"} -- --add-dir "$(tasks_root)"
+      exec "$dir/start-agent.sh" "$1" "$2" --agent codex ${cont[@]+"${cont[@]}"} -- --cd "$expected" --disable shell_snapshot --add-dir "$(tasks_root)"
     fi
     exec "$dir/start-agent.sh" "$1" "$2" --agent claude "${@:3}"
     ;;

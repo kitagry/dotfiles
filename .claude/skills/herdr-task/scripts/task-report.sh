@@ -28,6 +28,19 @@ source "$script_dir/lib.sh"
 inbox="$(tasks_root)/.inbox"
 
 message="$1"
+# Codex shell snapshots can carry another pane's HERDR_* values after restore.
+# A missing or shared thread is ambiguous, so never route it by those values.
+if [ -n "${CODEX_THREAD_ID:-}" ]; then
+  if ! live=$(herdr agent list | jq -ce --arg id "$CODEX_THREAD_ID" '
+    [.result.agents[] | select(.agent == "codex" and .agent_session.value == $id)]
+    | select(length == 1) | .[0] | select(.pane_id and .workspace_id)'); then
+    echo "NOT SENT: could not identify a unique live Codex pane for this thread" >&2
+    exit 1
+  fi
+  HERDR_PANE_ID=$(jq -r .pane_id <<< "$live")
+  HERDR_WORKSPACE_ID=$(jq -r .workspace_id <<< "$live")
+  unset HERDR_TASK HERDR_TASK_DIR
+fi
 : "${HERDR_PANE_ID:?not inside a herdr pane}"
 if ! task=$(current_task); then
   echo "ERROR: not inside a task pane (HERDR_TASK is unset and the workspace is not a task)" >&2
@@ -36,6 +49,13 @@ fi
 
 coordinator=$(task_pane "$task")
 if [ "$HERDR_PANE_ID" = "$coordinator" ]; then
+  if [ -n "${CODEX_THREAD_ID:-}" ]; then
+    cwd=$(jq -r '.cwd // empty' <<< "$live")
+    if [ -z "$cwd" ] || [ ! "$cwd" -ef "$(task_dir "$task")" ]; then
+      echo "NOT SENT: coordinator directory does not match workspace $task" >&2
+      exit 1
+    fi
+  fi
   # Newlines would break the one-line-per-report format.
   printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$task" "$(printf '%s' "$message" | tr '\n' ' ')" >> "$inbox"
   exit 0
