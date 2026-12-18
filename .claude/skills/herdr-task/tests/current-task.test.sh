@@ -19,7 +19,7 @@ setup() {
   tmp=$(mktemp -d)
   tmps+=("$tmp")
   export HERDR_TASKS_ROOT="$tmp/tasks" FAKE_HERDR_LOG="$tmp/herdr.log"
-  unset HERDR_TASK HERDR_TASK_DIR HERDR_WORKSPACE_ID HERDR_PANE_ID FAKE_HERDR_FAIL
+  unset CODEX_THREAD_ID FAKE_AGENTS HERDR_TASK HERDR_TASK_DIR HERDR_WORKSPACE_ID HERDR_PANE_ID FAKE_HERDR_FAIL
   : > "$FAKE_HERDR_LOG"
   mkdir -p "$tmp/bin" "$HERDR_TASKS_ROOT/t1" "$HERDR_TASKS_ROOT/Bad Label"
   cat > "$tmp/bin/herdr" <<'FAKE'
@@ -29,7 +29,7 @@ case "$1 $2" in
   "workspace list") echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"t1"},{"workspace_id":"w2","label":"master"},{"workspace_id":"w3","label":"Bad Label"}]}}' ;;
   "tab list") echo '{"result":{"tabs":[{"tab_id":"w1:t1","label":"task"},{"tab_id":"w1:t2","label":"dotfiles"}]}}' ;;
   "pane list") echo '{"result":{"panes":[{"pane_id":"w1:p1","tab_id":"w1:t1","label":"","agent":"claude"},{"pane_id":"w1:p3","tab_id":"w1:t2","label":""}]}}' ;;
-  "agent list") echo '{"result":{"agents":[{"pane_id":"w1:p1","agent_status":"working"}]}}' ;;
+  "agent list") if [ -n "${FAKE_AGENTS:-}" ]; then echo "$FAKE_AGENTS"; exit; fi; echo '{"result":{"agents":[{"pane_id":"w1:p1","agent_status":"working"}]}}' ;;
   "agent prompt") printf '%s\n' "$*" >> "$FAKE_HERDR_LOG" ;;
   *) echo "fake herdr: unexpected $*" >&2; exit 1 ;;
 esac
@@ -96,5 +96,18 @@ err=$(HERDR_WORKSPACE_ID=w2 HERDR_PANE_ID=w2:p1 bash "$scripts/task-report.sh" "
 [ $? -ne 0 ]; check "report, no task: fails" $?
 grep -q 'not inside a task pane' <<< "$err"; check "report, no task: says why" $?
 [ ! -s "$FAKE_HERDR_LOG" ] && [ ! -e "$HERDR_TASKS_ROOT/.inbox" ]; check "report, no task: nothing sent" $?
+
+# A restored shell can carry another pane's entire environment.
+setup
+export HERDR_TASK=other HERDR_PANE_ID=w9:p1 HERDR_WORKSPACE_ID=w9 CODEX_THREAD_ID=thread
+export FAKE_AGENTS='{"result":{"agents":[{"agent":"codex","agent_session":{"value":"thread"},"pane_id":"w1:p1","workspace_id":"w1","cwd":"'"$HERDR_TASKS_ROOT"'/t1"}]}}'
+bash "$scripts/task-report.sh" restored && grep -q $'\tt1\trestored$' "$HERDR_TASKS_ROOT/.inbox"
+check "session beats stale pane, workspace and task" $?
+export HERDR_TASK=t1 HERDR_PANE_ID=w1:p1 HERDR_WORKSPACE_ID=w1
+for bad in "$(echo "$FAKE_AGENTS" | jq '.result.agents=[]')" "$(echo "$FAKE_AGENTS" | jq '.result.agents += .result.agents')" "$(echo "$FAKE_AGENTS" | jq '.result.agents[0].cwd="/other"')"; do
+  FAKE_AGENTS="$bad" bash "$scripts/task-report.sh" wrong 2>/dev/null
+  [ $? -ne 0 ] && ! grep -q wrong "$HERDR_TASKS_ROOT/.inbox"
+  check "unknown, duplicated or misplaced session cannot report" $?
+done
 
 exit "$fails"
