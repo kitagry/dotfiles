@@ -37,6 +37,7 @@ PR / MR を作成したら、必ず自分を assignee に追加すること。dr
 ### public repository では英語で書く
 GitHub の public repository に残すものは、基本すべて英語で書く。対象: コードコメント、docstring、commit message、PR / issue のタイトルと本文、レビューコメント、README や docs。理由: 世界中の利用者・コントリビュータが読むため。
 - **英語にする前に必ず `gh repo view <owner>/<repo> --json visibility` で public か確かめる** (repo 名や org 名からの推測、他の repo の様子で決めない)。private・internal の repo は、その repo の既存の慣習に合わせる (多くは日本語)。迷ったら直近の PR・issue の言語に合わせる
+- 例外: 自分たちの agent が読む文書 (SKILL.md・CLAUDE.md・AGENTS.md など) で既存のファイルが日本語なら、足す文もそのファイルの言語に合わせる。commit message・PR / issue の本文・コードコメント・README などは public なら今どおり英語
 - 人間 (自分) とのやり取りの言語はこのルールとは関係ない (会話は日本語のまま)
 
 ### PR / commit に agent のセッションリンク・署名を入れない
