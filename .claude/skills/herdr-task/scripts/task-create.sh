@@ -8,7 +8,7 @@
 # Repos are added later as tabs with task-add-repo.sh.
 #
 # Usage: task-create.sh <task> [--coordinator codex|claude]
-#   The coordinator is the machine default (coordinator_agent= in the herdr-task config; claude when unset)
+#   Use the machine default or opt into usage-based selection with new_coordinator_agent=pick
 #   unless --coordinator says otherwise (recorded in <task>/.coordinator-agent). Keep claude for a
 #   coordinator that needs CronCreate / ScheduleWakeup / Monitor, or that handles prod.
 #
@@ -141,7 +141,8 @@ else
   fi
 fi
 
-# An explicit choice is recorded before the coordinator starts; start-claude-agent.sh reads it.
+# Save the choice before launch so a retry never picks a different agent.
+coordinator=$(new_coordinator_agent "$coordinator")
 [ -z "$coordinator" ] || set_coordinator_agent "$task" "$coordinator"
 
 # The task tab always has a coordinator: it is who the master Claude (and a
