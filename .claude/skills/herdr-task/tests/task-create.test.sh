@@ -58,4 +58,32 @@ check "no viewer: exit 0" $?
 ! grep -q '^pane split' "$FAKE_HERDR_LOG"; check "no viewer: tab not split" $?
 grep -q 'actions-view.sh is missing' <<< "$err"; check "no viewer: WARN" $?
 
+# Use the real picker on an empty history. A zero target selects Claude.
+setup
+export XDG_CONFIG_HOME="$HOME/.config"
+export CLAUDE_PROJECTS_DIR="$HOME/.claude/projects" CODEX_SESSIONS_DIR="$HOME/.codex/sessions"
+mkdir -p "$XDG_CONFIG_HOME/herdr-task"
+config="$XDG_CONFIG_HOME/herdr-task/config"
+printf 'sub_agent=codex\ncoordinator_agent=codex\nnew_coordinator_agent=pick\nsub_share_target=0\n' > "$config"
+create_with() {
+  local name=$1 expected=$2
+  shift 2
+  bash "$script" "$name" "$@" >/dev/null 2>&1 &&
+    grep -qx "$expected" "$HERDR_TASKS_ROOT/$name/.coordinator-agent"
+  check "$name: recorded $expected" $?
+}
+create_with above claude
+create_with manual codex --coordinator codex
+echo 'sub_share_target=50' >> "$config"
+create_with below codex
+create_with dedicated claude --coordinator claude
+(
+  source "$scripts/lib.sh"
+  [ "$(coordinator_agent above)" = claude ] || exit 1
+  echo "sub_share_target=0" >> "$config"
+  [ "$(coordinator_agent legacy)" = codex ] || exit 1
+  echo "new_coordinator_agent=off" >> "$config"
+  [ -z "$(new_coordinator_agent)" ]
+)
+check "restore ignores changes to usage" $?
 exit "$fails"

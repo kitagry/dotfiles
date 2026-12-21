@@ -295,7 +295,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - 呼ぶ前に、その tab の今までの作業と次の作業が「codex に回さない作業」でないことを確かめる (prod・秘密・Claude 固有の skill)。該当するなら呼ばず、Claude のまま指示する。コーディネーター自身 (`<task>-task`) と TASK.md に記録の無い pane は対象外 (exit 2)
 - codex の指示に必ず入れること (prod 書き込み・prod ログイン・秘密の禁止。`--add-dir` が要る repo は `--` の後ろ) は新規 tab と同じ。失敗 (exit 1) のときは `start-agent.sh --agent claude --continue` で Claude に戻せる (TASK.md の記録は戻してある)
 
-**コーディネーター (tab task) も既定は codex (2026-12-17 人間: pisco-validation-creator の試験が成功したので、ガンガン codex でやる)**: Claude の消費を減らすため。マシンの既定は `~/.config/herdr-task/config` の `coordinator_agent=codex` (`sub_agent=codex` も要る。無ければ Claude)。新しいタスクは `task-create.sh <task>` がその既定で起動する。1 つだけ変えるときは `task-create.sh <task> --coordinator claude` か、動いている tab を `switch-coordinator.sh` で切り替える。`<task>/.coordinator-agent` (マシン固有・git 管理外) の記録が既定より優先する。
+**新規タスクのコーディネーター**。このマシンでは `~/.config/herdr-task/config` に `new_coordinator_agent=pick` と `sub_agent=codex` を設定し、`task-create.sh <task>` が既存の `agent-usage.py pick` で直近72時間の利用比率と上限から選ぶ。本人の指定は `--coordinator claude|codex` で優先し、下記の Claude 専用タスクには必ず `--coordinator claude` を付ける。選んだ担当は起動前に `<task>/.coordinator-agent` に保存する。復元時は再集計せず記録を使う。記録のない既存タスクや自動選択が無効な場合の既定は従来の `coordinator_agent`（未設定なら Claude、codex には `sub_agent=codex` が必要）。
 
 **1 回限りの予約 (「prod デプロイの 60 分後に確認」など) は CronCreate / ScheduleWakeup でなく `schedule-wake.sh`**: `schedule-wake.sh <task> <+90m | +2h | UTC の ISO 時刻> <そのとき何をするか>` が `<task>/notes/wake-schedule.tsv` に書き、共通の見張り (`watch.common.d/due.sh`、30 分ごと) が時刻を過ぎたら 1 回だけ `[watch] 予約した起こし (...): <やること>` でコーディネーターを起こす (最大 30 分遅れる)。Claude でも codex でも使えて、セッションが切れても残る。
 
@@ -315,7 +315,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 **codex に回さない作業 (`--agent claude` で起動する)**: pick の結果より作業の種類が優先。
 - prod の書き込み・ログイン、秘密を扱う作業 (Secret・トークン・`.env`・資格情報の読み書き)。prod の読み取りは、人間がそのタスクで OK していれば codex でよい
 - Claude 固有の skill / hook / MCP が要る作業 (`create-pr`・`pr-fix`・`qa-deploy-verify` など Claude の skill で回す PR 対応、Claude の MCP を使う調査)
-- コーディネーター自身 (`<task>-task`) は、マシンの既定 (`coordinator_agent=`) と `.coordinator-agent` の記録に従う (上の「コーディネーターも既定は codex」)。この節の「codex に回さない」は repo の tab の話
+- コーディネーター自身 (`<task>-task`) は、マシンの既定 (`coordinator_agent=`) と `.coordinator-agent` の記録に従う (上の「新規タスクのコーディネーター」)。この節の「codex に回さない」は repo の tab の話
 - それ以外 (実装・テスト・CI の失敗・レビュー対応の小〜中の変更) は pick に任せる
 
 | agent | 回す作業 |

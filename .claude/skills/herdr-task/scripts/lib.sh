@@ -468,6 +468,19 @@ pane_agent() {
   herdr agent list | jq -c --arg p "$1" '.result.agents[] | select(.pane_id == $p)' | head -1
 }
 
+# Only task creation may consult live usage. A legacy task without a record
+# must keep its machine default when restored.
+new_coordinator_agent() { # [explicit agent]
+  local f mode
+  if [ -n "${1:-}" ]; then printf '%s' "$1"; return; fi
+  f=$(herdr_task_config)
+  [ -f "$f" ] || return 0
+  mode=$(sed -n 's/^[[:space:]]*new_coordinator_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1)
+  if [ "$mode" = pick ] && [ "$(sub_agent)" = codex ]; then
+    pick_agent
+  fi
+}
+
 # The machine's default coordinator agent: codex when herdr_task_config says coordinator_agent=codex
 # and sub_agent=codex (codex is installed for this machine), else claude.
 coordinator_default() {
