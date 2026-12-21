@@ -64,6 +64,30 @@ allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(
 - **気づいたことは書き留める** (`note.sh "<文>" [--said] [--applied] [--repo owner/repo]`)。master・コーディネーター・実装担当の誰でも、次に同じ場面で知っていたら得をすることを価値を選ばずに 1 行。`${NOTEBOOK_DIR:-~/notebook}/notes/<今日>.md` に `- HH:MM <文> {src, task, tab, state[, repo]}` (行末は YAML の flow mapping) で追記され、夜の夢のジョブが memory や repo の心得に振り分ける。task / tab は自動で入る (タスクの外は master なら `master`、それ以外は `task: none` と cwd の名前)
 - **聞かれるまで待たない**。コーディネーターは `/loop` (`task-loop.sh`) で自分の tab を定期チェックし、master も定期実行 (CronCreate、15 分ごと程度) で `task-list.sh` / `task-reply.sh` を見回って、要対応や節目の変化だけを人間に報告する
 
+## 作業を止める前に
+
+手順を止めると決める前に、repo の tab から `task-report.sh` で報告する。止まる手順、前提に依存する理由とその根拠、代わりの手、並行して進められる作業、再開の条件を入れる。合意したスコープの中で依存しない作業は続ける。ふつうの CI や時間の決まった待ちは、これまでの待ち方に従う。
+
+例えば release が出ていないなら「build のエラーから、publish には新しい API が要る。release はまだ出ていない。前の API を使う手もある。テストとドキュメントは進められる。release が出るか、owner が前の API で行くことを承認したら publish を再開する」と報告する。
+
+コーディネーターは止めるのを受け入れる前に、この 5 点を全部 `task-report.sh` で master に渡す。master は依存を確かめ、続けられる作業を見つける。人間の判断で解ける本当の停止のときだけ、master の指示を受けて元のタスクの ACTIONS.md を編集する。既存の項目の 🔴/🟠/🟢 と番号のすぐ後ろに `🚧 ` を入れる。1 行目に止まっている手順・原因・判断する人・判断してほしいことを書き、根拠と代わりの手は字下げした行に置く。ふつうの質問、CI や時間の決まった待ち、⏳・✅ の項目には付けない。
+
+<!-- blocked -->
+```markdown
+## 🔴 急ぎ
+## 🟠 今週
+- **🟠 3 🚧 release が出ていないので publish が止まっている。[sample#42](https://github.com/example/sample/pull/42) で前の API を使うことを owner が承認してよい?**
+  - build には新しい API が要る。前の API でもテストは通る。
+## 🟢 時間があるとき
+## ⏳ 待ち (人間の作業なし)
+## ✅ 済み
+```
+<!-- end -->
+
+5 つの節はそのまま残す。yourturn のショートカットも同じ項目を指すので、番号・リンク・件数・`R` の返事の追跡は崩さない。集約したもの (`~/tasks/ACTIONS.md`) は編集せず、質問を重ねて書かない。印の付いたこの質問への返事が送れたら、sent / relayed / acked の間はショートカットを隠す。送るのに失敗したものは送り直せるように残す。印の無い質問や別の質問への前の返事は数えない。
+
+返事を受け取ったとき、または停止が解けたときは、すぐに元の ACTIONS.md から `🚧 ` を外し、状態を更新して master に報告する。同じ質問をもう一度するときは、古い項目を済ませてから新しい番号を振る。更新を確かめるには、htask を入れた状態で skill のディレクトリから `bash tests/blockers.test.sh` を回す。`MARKS_LINT` に master の actions-marks-lint.py の絶対パスを入れると 5 つの節も確かめる。
+
 ## 変化があったときだけコーディネーターを起こす (共通の見張り)
 
 PR のレビューや CI のように「外で変わるもの」を待つとき、コーディネーターが `sleep` や `/loop` で張り付く代わりに、**チェックスクリプトを置くだけ**で共通の見張りが拾う。
@@ -394,6 +418,8 @@ agy への指示に必ず入れること:
 ```
 タスク <TASK> のコーディネーターをお願いします。TASK.md を読んでください。
 
+- 止めるのを受け入れる前に、止まる手順・依存とその根拠・代わりの手・並行できる作業・再開の条件を task-report.sh で master に渡して。合意した作業のうち依存しないものは続けて。元の ACTIONS.md の編集は herdr-task スキルの「作業を止める前に」の節に従い、master が確かめた人間の判断にだけ番号の後ろに 🚧 を付け、返事が来たか解決したら外して。この報告のルールを各 repo の担当にも渡して。ふつうの CI や時間の決まった待ちは対象外。
+
 - 既存の Claude の repo tab が idle で、渡す作業が prod・秘密・Claude 固有の skill を要さないなら、Claude のまま指示せず herdr-task スキルの switch-agent.sh で codex に起こし直してから指示を送って (作業途中の tab はそのまま。手順は SKILL.md の「既存の Claude の repo tab に新しい実装作業を渡すとき」)。
 - 各 repo の tab を herdr-task スキルの start-agent.sh で起動し (agent は task-add-repo.sh が agent-usage.py pick で決めて TASK.md に記録する。`--agent` を付けるのは prod・秘密に触る作業で claude にするときと、人間が指定したときだけ。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
 - repo をまたぐ決定事項 (インターフェイス、merge 順) と各 tab の状況 (PR、状態) は TASK.md に書いて。
@@ -412,6 +438,8 @@ agy への指示に必ず入れること:
 ```
 
 #### 各 repo の実装担当への指示
+
+- どの指示にもこれを入れる:「止める前に、止まる手順・依存とその根拠・代わりの手・並行できる作業・再開の条件を task-report.sh で報告して。合意した作業のうち依存しないものは続けて。ふつうの CI や時間の決まった待ちは対象外。」
 
 repo 単体で完結する形にする:
 
