@@ -28,7 +28,7 @@ FAKE
   export ACTIONS_VIEW_ONCE=1 ACTIONS_VIEW_COLUMNS=42 ACTIONS_VIEW_ROWS=10
   # The mdcat loop is the fallback; a real yourturn on PATH must not take over.
   export ACTIONS_VIEW_YOURTURN=no-such-yourturn
-  unset ACTIONS_VIEW_MDCAT YOURTURN_REPLY_CMD YOURTURN_REPLY_STATUS
+  unset YOURTURN_HERDR_MODE ACTIONS_VIEW_MDCAT YOURTURN_REPLY_CMD YOURTURN_REPLY_STATUS
   export HERDR_TASKS_ROOT="$tmp/tasks"
   printf '# t1\n\n- [PR](https://example.com/pr/1)\n' > "$tmp/ACTIONS.md"
 }
@@ -179,5 +179,30 @@ setup
 fake_yourturn "$tmp/yt" 1
 out=$(YOURTURN_REPLY_STATUS=/elsewhere/status ACTIONS_VIEW_YOURTURN="$tmp/yt/yourturn" bash "$script" "$tmp/ACTIONS.md" 2>&1)
 grep -qx "reply-status=/elsewhere/status" <<< "$out"; check "user's YOURTURN_REPLY_STATUS kept" $?
+
+setup
+fake_yourturn "$tmp/yt" 1
+export ACTIONS_VIEW_YOURTURN="$tmp/yt/yourturn" FAKE_YOURTURN_REPLY=1
+helper="$tmp/yt/contrib/herdr/yourturn-reply.sh"
+cat > "$helper" <<'FAKE'
+#!/bin/sh
+echo "${YOURTURN_HERDR_MODE-unset}"
+FAKE
+out=$(bash "$script" "$tmp/ACTIONS.md")
+grep -qx unset <<< "$out"; check "legacy helper leaves routing unset" $?
+cat >> "$helper" <<'FAKE'
+if [ "$YOURTURN_HERDR_MODE" = coordinator ]; then
+  echo "already sent to the coordinator"
+  echo "receipt: $key"
+  exit 4
+fi
+FAKE
+out=$(bash "$script" "$tmp/ACTIONS.md")
+[ "$(grep -cx coordinator <<< "$out")" = 1 ] && ! grep -qx inbox <<< "$out"
+check "supported helper gets coordinator once, no fallback on failure" $?
+out=$(YOURTURN_HERDR_MODE=inbox bash "$script" "$tmp/ACTIONS.md")
+grep -qx inbox <<< "$out"; check "explicit inbox kept" $?
+out=$(YOURTURN_REPLY_CMD='echo "${YOURTURN_HERDR_MODE-unset}"' bash "$script" "$tmp/ACTIONS.md")
+grep -qx unset <<< "$out"; check "custom command keeps its environment" $?
 
 exit "$fails"
