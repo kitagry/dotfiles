@@ -58,6 +58,8 @@ if [ "$HERDR_PANE_ID" = "$coordinator" ]; then
   fi
   # Newlines would break the one-line-per-report format.
   printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$task" "$(printf '%s' "$message" | tr '\n' ' ')" >> "$inbox"
+  # Reach existing coordinators without injecting a new prompt into their panes.
+  echo '承認済みの範囲は返答を待たず次工程へ。判断が要る部分だけ止め、master への相談は冒頭に [consult]。' >&2 || true
   exit 0
 else
   target="$coordinator"

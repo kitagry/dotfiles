@@ -52,6 +52,14 @@ if command -v "$yourturn" > /dev/null 2>&1; then
   # with sh -c. The replacement goes through a variable because bash 3.2
   # (macOS /bin/bash) keeps the backslashes of an inline one.
   if [ -z "${YOURTURN_REPLY_CMD:-}" ] && script=$(yourturn_reply_script); then
+    # Probe the bundled helper without executing it. A failed send can
+    # already have reached the coordinator, so never retry via the inbox.
+    if [ -z "${YOURTURN_HERDR_MODE+x}" ] &&
+      grep -qF 'YOURTURN_HERDR_MODE' "$script" &&
+      grep -qF 'already sent to the coordinator' "$script" &&
+      grep -qF 'receipt: $key' "$script"; then
+      export YOURTURN_HERDR_MODE=coordinator
+    fi
     q="'\\''"
     export YOURTURN_REPLY_CMD="'${script//\'/$q}'"
   fi

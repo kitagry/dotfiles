@@ -103,6 +103,15 @@ export HERDR_TASK=other HERDR_PANE_ID=w9:p1 HERDR_WORKSPACE_ID=w9 CODEX_THREAD_I
 export FAKE_AGENTS='{"result":{"agents":[{"agent":"codex","agent_session":{"value":"thread"},"pane_id":"w1:p1","workspace_id":"w1","cwd":"'"$HERDR_TASKS_ROOT"'/t1"}]}}'
 bash "$scripts/task-report.sh" restored && grep -q $'\tt1\trestored$' "$HERDR_TASKS_ROOT/.inbox"
 check "session beats stale pane, workspace and task" $?
+notice=$(bash "$scripts/task-report.sh" progress 2>&1)
+[[ "$notice" == *承認済み* && "$notice" == *'[consult]'* ]]
+check "existing coordinator gets continuation guidance locally" $?
+bash "$scripts/task-report.sh" '[consult] decision' 2>/dev/null &&
+  grep -qF $'\tt1\t[consult] decision' "$HERDR_TASKS_ROOT/.inbox" &&
+  ! grep -q '承認済み' "$HERDR_TASKS_ROOT/.inbox"
+check "consult prefix reaches inbox without guidance" $?
+( source "$scripts/lib.sh"; coordinator_role_prompt t1 ) | grep -F '[consult]' | grep -q '承認済み'
+check "coordinator prompt distinguishes consultations" $?
 export HERDR_TASK=t1 HERDR_PANE_ID=w1:p1 HERDR_WORKSPACE_ID=w1
 for bad in "$(echo "$FAKE_AGENTS" | jq '.result.agents=[]')" "$(echo "$FAKE_AGENTS" | jq '.result.agents += .result.agents')" "$(echo "$FAKE_AGENTS" | jq '.result.agents[0].cwd="/other"')"; do
   FAKE_AGENTS="$bad" bash "$scripts/task-report.sh" wrong 2>/dev/null
