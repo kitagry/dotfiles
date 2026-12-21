@@ -269,7 +269,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 ~/.claude/skills/herdr-task/scripts/agent-usage.py          # 内訳: Claude とサブの使用量・比 (codex は上限も)
 ```
 
-- 使用量は直近 7 日。サブの agent ごとに測り方が違う:
+- `status`・`brief`・`pick` の使用量は既定で直近 3 日（72 時間）。`--days N` で集計期間を変更できる。5 時間・週間の上限は集計期間とは独立して判定する。サブの agent ごとに測り方が違う:
   - **codex**: Claude (`~/.claude/projects`) と codex (`~/.codex/sessions`) を同じ重み (出力 ×5 + 未キャッシュ入力 + キャッシュ読み ÷10) で数えて、codex の比を出す。codex の 5 時間・週の上限 (使用率) は codex のログから読む (プランによっては週の窓だけで、5 時間の窓は無い。窓は長さで見分ける)
   - **agy**: agy はトークン数を手元に残さないので、`conversation_summaries.db` の step 数 (窓の中で更新された会話の step_count) を Claude の API 応答数 (turns) と比べる。粗い近似で、上限は分からない。step_count は会話の通算なので、古い長い会話を更新すると多めに出る (過大側にずれる)。db が読めないときは `brief` に出る
   - Claude 側の上限は手元から測れないので、比だけを見る

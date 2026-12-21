@@ -146,5 +146,36 @@ printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
 run pick
 check "pick: no logs at all -> codex, no crash" $(has '^codex ' && echo 0 || echo 1)
 
+# At 50%, including the older sample reverses the choice.
+mkdir -p "$T/codex" "$T/claude"
+printf 'sub_agent=codex\nsub_share_target=50\n' >"$T/cfg/herdr-task/config"
+boundary=$(iso_ago 259200)
+outside=$(iso_ago 259201)
+cat >"$T/claude/window.jsonl" <<JSON
+{"type":"assistant","timestamp":"$boundary","message":{"id":"boundary","usage":{"output_tokens":100}}}
+JSON
+cat >"$T/codex/window.jsonl" <<JSON
+{"timestamp":"$outside","payload":{"type":"token_count","info":{"total_token_usage":{"output_tokens":200}}}}
+{"timestamp":"$T3","payload":{"type":"token_count","info":{"total_token_usage":{"output_tokens":250}}}}
+JSON
+for cmd in status brief; do
+  run "$cmd"
+  has '^agents 3d: codex 33.3% (target 50%)'; check "$cmd uses a rolling 72 hours" $?
+  run "$cmd" --days 7
+  has '^agents 7d: codex 71.4%'; check "$cmd honors --days" $?
+done
+run pick
+has '^codex .*33.3%'; check "pick uses the same window" $?
+run pick --days 7
+has '^claude .*71.4%'; check "pick honors --days" $?
+
+# A weekly limit can remain active after its session leaves the share window.
+cat >"$T/codex/limits.jsonl" <<JSON
+{"timestamp":"$outside","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":90,"window_minutes":10080,"resets_at":$FUTURE}}}}
+JSON
+python3 -c 'import os,sys; os.utime(sys.argv[1], (int(sys.argv[2]),)*2)' "$T/codex/limits.jsonl" "$((NOW - 259201))"
+run pick
+has '^claude .*weekly'; check "old session still supplies a live weekly limit" $?
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

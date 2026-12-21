@@ -13,9 +13,9 @@ agy:    ~/.gemini/antigravity-cli/conversation_summaries.db keeps no token count
         Claude's API responses ("turns"). That is a rough proxy, and agy's limits are unknown.
 
 usage:
-  agent-usage.py [status] [--days 7] [--json]   both totals, the sub agent's share (and limits)
-  agent-usage.py brief [--days 7]               one line, for periodic checks and summaries
-  agent-usage.py pick [--days 7]                prints "claude" or the sub agent and why (exit 0)
+  agent-usage.py [status] [--days 3] [--json]   both totals, the sub agent's share (and limits)
+  agent-usage.py brief [--days 3]               one line, for periodic checks and summaries
+  agent-usage.py pick [--days 3]                prints "claude" or the sub agent and why (exit 0)
 
 pick decides the default agent of a new implementer tab, in this order:
   1. no sub agent (not codex / agy)                      -> claude
@@ -111,10 +111,11 @@ def codex_usage(since: float) -> dict:
     cutoff = iso(since)
     t = {"out": 0, "in": 0, "cache_read": 0, "sessions": 0}
     newest_ts, newest_limits = "", None
+    # An idle session can still hold the latest weekly limit after its usage ages out.
+    scan_since = min(since, now() - 7 * 86400)
     for f in root.glob("**/*.jsonl") if root.exists() else []:
-        # A session file is written until its last turn, so mtime bounds what it can hold.
         try:
-            if f.stat().st_mtime < since:
+            if f.stat().st_mtime < scan_since:
                 continue
             fh = f.open(errors="replace")
         except OSError:
@@ -296,7 +297,7 @@ def limits_text(lim: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", default="status", choices=["status", "brief", "pick"])
-    ap.add_argument("--days", type=float, default=7)
+    ap.add_argument("--days", type=float, default=3, help="rolling usage window in days (default: 3, i.e. 72 hours)")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     d = gather(a.days)
