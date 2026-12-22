@@ -481,6 +481,24 @@ new_coordinator_agent() { # [explicit agent]
   fi
 }
 
+# The tidy checks run three times a day, at 09:30, 13:30 and 17:30 JST. This prints the id of the latest
+# slot that has started ("<JST date>-0930" ...), empty before 09:30. A check keeps the id of the slot it
+# finished and runs again only when the id changes, so a missed time runs at the next watch tick.
+# TIDY_NOW="<YYYY-MM-DD> <HHMM>" overrides the clock (tests).
+tidy_slot_id() {
+  local d hm
+  if [ -n "${TIDY_NOW:-}" ]; then
+    d=${TIDY_NOW% *}; hm=${TIDY_NOW#* }
+  else
+    d=$(TZ=Asia/Tokyo date +%F); hm=$(TZ=Asia/Tokyo date +%H%M)
+  fi
+  hm=$((10#$hm))
+  if [ "$hm" -ge 1730 ]; then echo "$d-1730"
+  elif [ "$hm" -ge 1330 ]; then echo "$d-1330"
+  elif [ "$hm" -ge 930 ]; then echo "$d-0930"
+  fi
+}
+
 # The machine's default coordinator agent: codex when herdr_task_config says coordinator_agent=codex
 # and sub_agent=codex (codex is installed for this machine), else claude.
 coordinator_default() {
