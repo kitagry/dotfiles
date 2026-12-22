@@ -96,6 +96,7 @@ PR のレビューや CI のように「外で変わるもの」を待つとき�
 - `~/tasks/<task>/watch.d/*.sh` を全部走らせ、**標準出力が空でなければ** `task-ask.sh <task> "[watch] <出力>" --no-wait` でそのタスクのコーディネーターを起こす。1 タスクの複数チェックは 1 通にまとめる (複数が出力したときだけ `<チェック名>:` が付く)。コーディネーターが起動していない・プロンプトで止まっているときは `~/tasks/.inbox` に追記する
 - 登録は `watch.d/` にスクリプトを置くだけ。タスクを閉じるとディレクトリごと `_archive` に移るので、登録も自動で消える
 - 全タスク共通のチェックは skill の `scripts/watch.common.d/*.sh` に置く。各タスクで watch.d より先に走り、cwd・環境変数・timeout・ログの扱いは watch.d と同じ。メッセージとログでは `common/<名前>` と出る (タスクの watch.d と同じ名前でも区別でき、両方走る)。状態は `$WATCH_STATE_DIR` = `~/tasks/<task>/watch.state/common/` に分かれる。今あるのは `actions-lint.sh` (ACTIONS.md を `htask actions lint` し、前回から増えた違反の行番号と参照だけを出す。初回は覚えるだけで何も出さない)
+- **終わった tab・タスクの片付けは人が思い出さなくても回る** (1 日 3 回、9:30・13:30・17:30 JST。逃したら次の watch で実行、該当なしは無出力)。(1) `watch.common.d/tidy-tabs.sh`: `merged-check.sh` が OK・dirty なし・PR が merged/closed の worktree (tab の無いものも) があるとき、そのタスクのコーディネーターを起こす。コーディネーターは自分で `task-remove-repo.sh <task> <name>` で外す (聞き返さない)。まだ要るものは `notes/keep-tabs` に `<name><TAB><メッセージの [署名]><TAB><理由>` を足せば、commit か PR の状態が変わるまで出ない。agent が作業中・予約 (`wake-schedule.tsv`) ありのタスクは起こさない。(2) `archive-candidates.sh` (watch-tick.sh の最後): 未完了 ACTIONS が 0 件 (nothing left / ⏳ だけ) か 1 件 (返事 1 つで閉じられる)・worktree なし・予約なし・作業中でないタスクを master の受信箱に 1 行で出す。master が見て `task-close.sh` で閉じる。ACTIONS.md が変わらない限り 7 日は再掲しない。`<tasks_root>/.archive-keep` (`<task><TAB><署名><TAB><理由>`) で外せる。常駐の always-on は対象外
 - 二重起動は `~/tasks/.watch.lock/` (mkdir ロック。クラッシュ後の古いロックは回収する)、各チェックは 60 秒 (`WATCH_TIMEOUT`) で打ち切る。終了コードが 0 でない・タイムアウトしたチェックの出力は転送せず `~/tasks/.watch.log` に書く (上限 `WATCH_LOG_MAX_LINES`、既定 500 行)
 - `~/tasks/.watch-last` に最後に完走した時刻が入る。止めたいときは `touch ~/tasks/.watch-disabled` (消せば再開)
 
@@ -503,7 +504,7 @@ tab を1つだけ片付ける (まとめタスクで issue の PR が merge さ�
 - workspace を close → worktree を削除 → TASK.md に `closed: YYYY-MM-DD` を書き足して ACTIONS.md と一緒に `~/tasks/_archive/YYYY-MM/YYYY-MM-DD-<task>/` に移す。adopt したディレクトリはそのまま残る
 - TASK.md / ACTIONS.md 以外に残っていたファイル (コーディネーターのメモなど) は消さずに archive の `rest/` に移す
 - local branch は消さない (未 merge の commit を後から救出できるように)
-- `task-remove-repo.sh` と `task-close.sh` は allowed-tools に入れていない。毎回パーミッション確認が出る。**ユーザーの確認なしに実行しない**
+- `task-remove-repo.sh` と `task-close.sh` は allowed-tools に入れていない。毎回パーミッション確認が出る。**ユーザーの確認なしに実行しない**。例外は片付けの watch (`tidy-tabs.sh` のメッセージ。merged-check OK の worktree だけ) で、コーディネーターは聞き返さず `task-remove-repo.sh` を実行してよい (許可プロンプトは出るので、止まったときは人間が tab で許可する)。`task-close.sh` は master が archive 候補を見て閉じる
 
 ## やってはいけないこと
 
@@ -512,6 +513,6 @@ tab を1つだけ片付ける (まとめタスクで issue の PR が merge さ�
 - **claude の `start-agent.sh` / `start-claude-agent.sh` に `--mcp-config` / `--settings` を足さない** — pane の fish の `claude` wrapper が注入済みで、二重に渡すと Remote Control が効かなくなる
 - **`herdr agent send-keys` で指示を打って完了扱いにしない** — 送信確定も状態確認もしない。`send-instruction.sh` を使う
 - **`--focus` を付けない** — 呼び出し元の画面を奪わない
-- **`task-remove-repo.sh` / `task-close.sh` を確認なしで実行しない**
+- **`task-remove-repo.sh` / `task-close.sh` を確認なしで実行しない** (片付けの watch が出した worktree の `task-remove-repo.sh` を除く)
 - **小さい issue ごとに独立したタスクを作らない** — テーマのまとめタスクに tab として足す
 - **trust ダイアログをキー操作で通過させない / `~/.claude.json` を書き換えて trust しない** — trust の判断はユーザーがする

@@ -185,3 +185,12 @@ if [ -f "$log" ] && [ "$(wc -l < "$log")" -gt "$max_log_lines" ]; then
   tail -n "$max_log_lines" "$log" > "$log.tmp" && mv "$log.tmp" "$log"
 fi
 date '+%F %T' > "$root/.watch-last"
+
+# Cross-task: a list of tasks that look ready to archive goes to master's inbox (empty output = nothing
+# written), three times a day. It must not hold up the task checks, so it runs after them.
+if [ -x "$script_dir/archive-candidates.sh" ]; then
+  archive_out=$(run_with_timeout "$script_dir/archive-candidates.sh" 2>> "$log") || archive_out=""
+  if [ -n "$archive_out" ]; then
+    printf '%s\t%s\t%s\n' "$(date '+%F %T')" watch "$(printf '%s' "$archive_out" | tr '\n\r\t' '   ')" >> "$inbox"
+  fi
+fi
