@@ -20,7 +20,8 @@ usage:
 pick decides the default agent of a new implementer tab, in this order:
   1. no sub agent (not codex / agy)                      -> claude
   2. codex reached its limit (a window not yet reset)    -> claude
-  3. a codex limit window is >= 80% used                 -> claude
+  3. codex 5h usage >= 80% or weekly usage >= threshold -> claude
+     (sub_week_limit_near in the config, 1–100%, default 80%)
   4. the sub agent's share of the last --days >= target  -> claude
   5. otherwise                                           -> the sub agent
 target is sub_share_target in the config (percent, default 20; codex_share_target is also read).
@@ -206,6 +207,14 @@ def target_percent() -> float:
     return DEFAULT_TARGET
 
 
+def weekly_limit_near() -> float:
+    try:
+        value = float(config_value("sub_week_limit_near").removesuffix("%"))
+    except ValueError:
+        return LIMIT_NEAR
+    return value if 1 <= value <= 100 else LIMIT_NEAR
+
+
 def sub_agent() -> str:
     a = config_value("sub_agent")
     return a if a in ("codex", "agy") else ""
@@ -267,9 +276,9 @@ def pick(d: dict) -> tuple:
         lim = d["sub"]["limits"]
         if lim["reached"]:
             return "claude", f"codex reached its limit ({lim['reached']})"
-        for window in ("five_hour", "weekly"):
+        for window, threshold in (("five_hour", LIMIT_NEAR), ("weekly", weekly_limit_near())):
             used = (lim[window] or {}).get("used_percent", 0)
-            if used >= LIMIT_NEAR:
+            if used >= threshold:
                 return "claude", f"codex {window} limit is {used:.0f}% used"
     share, target = d["sub_share_percent"], d["target_percent"]
     if share >= target:

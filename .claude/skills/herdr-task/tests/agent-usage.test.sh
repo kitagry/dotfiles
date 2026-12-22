@@ -57,6 +57,29 @@ codex_session 100 10 90 null $FUTURE
 run pick
 check "pick: weekly window near full -> claude" $(has '^claude .*weekly' && echo 0 || echo 1)
 
+check_limits() {
+  codex_session 100 "$1" "$2" null "$FUTURE"
+  run pick
+  has "^$3 "; check "pick: weekly threshold $threshold, 5h $1%, week $2% -> $3" $?
+}
+
+for threshold in unset invalid 0 101 NaN 80 97; do
+  printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
+  if [ "$threshold" != unset ]; then
+    printf 'sub_week_limit_near=%s\n' "$threshold" >>"$T/cfg/herdr-task/config"
+  fi
+  if [ "$threshold" = 97 ]; then
+    check_limits 10 80 codex
+    check_limits 79 96 codex
+    check_limits 10 97 'claude .*weekly'
+    check_limits 80 96 'claude .*five_hour'
+  else
+    check_limits 10 79 codex
+    check_limits 10 80 'claude .*weekly'
+  fi
+done
+printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
+
 codex_session 100 100 5 primary $FUTURE
 run pick
 check "pick: limit reached -> claude" $(has '^claude .*reached' && echo 0 || echo 1)
