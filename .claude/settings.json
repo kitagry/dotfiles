@@ -91,7 +91,8 @@
       "Bash(herdr pane send-text:*)",
       "Bash(herdr pane run:*)",
       "Bash(~/.claude/scripts/claude_timing.py:*)",
-      "Bash(~/.claude/skills/herdr-task/scripts/note.sh:*)"
+      "Bash(~/.claude/skills/herdr-task/scripts/note.sh:*)",
+      "Bash(~/.claude/skills/herdr-task/scripts/comment-stats.sh:*)"
     ],
     "defaultMode": "auto"
   },
