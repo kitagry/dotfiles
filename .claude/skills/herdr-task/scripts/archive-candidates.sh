@@ -11,7 +11,7 @@
 # always-on (the resident task), _archive and dot dirs are never listed.
 # A task is listed once per state: it is hidden while its ACTIONS.md is unchanged and it was listed in the
 # last 7 days, and while a line in <tasks_root>/.archive-keep (<task><TAB><signature><TAB><reason>) matches
-# its signature (the bracketed value in the message).
+# its signature (the bracketed value in the message, with or without the brackets).
 # Output is for the inbox, so it names tasks only. bash 3.2 (launchd starts /bin/bash).
 set -uo pipefail
 
@@ -51,7 +51,7 @@ for dir in "$root"/*/; do
   fi
   [ -z "$("$script_dir/task-status.sh" "$task" 2> /dev/null)" ] || continue
   sig="$bucket:$(grep -E '^- \*\*(🔴|🟠|🟢|⏳)' "$dir/ACTIONS.md" | cksum | cut -d' ' -f1)"
-  if awk -F'\t' -v t="$task" -v s="$sig" '$1 == t && $2 == s { f = 1 } END { exit !f }' "$keep" 2> /dev/null; then continue; fi
+  if awk -F'\t' -v t="$task" -v s="$sig" '{ k = $2; gsub(/^\[|\]$/, "", k) } $1 == t && k == s { f = 1 } END { exit !f }' "$keep" 2> /dev/null; then continue; fi
   last=$(awk -F'\t' -v t="$task" -v s="$sig" '$1 == t && $2 == s { d = $3 } END { print d }' "$reported")
   if [ -n "$last" ] && [ $((now - last)) -lt 604800 ]; then continue; fi
   newrep="${newrep:+$newrep$'\n'}$task"$'\t'"$sig"$'\t'"$now"
@@ -71,4 +71,4 @@ msg="archive candidates:"
 [ -z "$nothing" ] || msg="$msg nothing left: $nothing;"
 [ -z "$waiting" ] || msg="$msg only waiting (⏳) left: $waiting;"
 [ -z "$onereply" ] || msg="$msg one reply closes it: $onereply;"
-echo "$msg close with task-close.sh <task> after a look, or keep one by appending '<task><TAB><signature><TAB><reason>' to $keep"
+echo "$msg close with task-close.sh <task> after a look, or keep one by appending '<task><TAB><signature, with or without the brackets><TAB><reason>' to $keep"

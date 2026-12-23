@@ -60,9 +60,12 @@ out=$(TIDY_NOW='2026-12-30 1000' bash "$scripts/archive-candidates.sh")
 [[ "$out" == *"t-one ["* ]]; check "archive: listed again after 7 days" $?
 sig=$(printf '%s' "$out" | grep -o 't-one \[[^]]*\]' | sed 's/.*\[\(.*\)\]/\1/')
 awk -F'\t' -v old=$((now - 900000)) 'BEGIN{OFS="\t"} {$3=old; print}' "$HERDR_TASKS_ROOT/.archive-reported" > "$tmp/r" && mv "$tmp/r" "$HERDR_TASKS_ROOT/.archive-reported"
-printf 't-one\t%s\tkept on purpose\n' "$sig" > "$HERDR_TASKS_ROOT/.archive-keep"
+printf 't-one\t[%s]\tkept on purpose\n' "$sig" > "$HERDR_TASKS_ROOT/.archive-keep"
 out=$(TIDY_NOW='2026-12-31 1000' bash "$scripts/archive-candidates.sh")
 [[ "$out" != *t-one* ]]; check "archive: a keep line hides the task" $?
+printf 't-one\t%s\tkept on purpose\n' "$sig" > "$HERDR_TASKS_ROOT/.archive-keep"
+out=$(TIDY_NOW='2026-12-31 1335' bash "$scripts/archive-candidates.sh")
+[[ "$out" != *t-one* ]]; check "archive: a keep line without brackets hides the task too" $?
 touch -t 202001010000 "$HERDR_TASKS_ROOT/t-done/TASK.md"
 printf -- '- **🔴 9 new**\n- **🔴 8 new2**\n' >> "$HERDR_TASKS_ROOT/t-done/ACTIONS.md"
 out=$(TIDY_NOW='2027-01-01 1000' bash "$scripts/archive-candidates.sh")
@@ -86,8 +89,11 @@ out=$(run_tidy '2026-12-22 0935')
 [ -z "$(run_tidy '2026-12-22 1335')" ]; check "tidy: asked today -> not asked again" $?
 tsig=$(printf '%s' "$out" | grep -o 'wt1 \[[^]]*\]' | sed 's/.*\[\(.*\)\]/\1/')
 rm -f "$HERDR_TASKS_ROOT/tk/ws/tidy-tabs.asked"
+printf 'wt1\t[%s]\tstill used\n' "$tsig" > "$HERDR_TASKS_ROOT/tk/notes/keep-tabs"
+[ -z "$(run_tidy '2026-12-22 1735')" ]; check "tidy: a keep line [with brackets] hides it" $?
+rm -f "$HERDR_TASKS_ROOT/tk/ws/tidy-tabs.asked" "$HERDR_TASKS_ROOT/tk/ws/tidy-tabs.slot"
 printf 'wt1\t%s\tstill used\n' "$tsig" > "$HERDR_TASKS_ROOT/tk/notes/keep-tabs"
-[ -z "$(run_tidy '2026-12-22 1735')" ]; check "tidy: a keep line hides it" $?
+[ -z "$(run_tidy '2026-12-22 1736')" ]; check "tidy: a keep line without brackets hides it too" $?
 rm -f "$HERDR_TASKS_ROOT/tk/notes/keep-tabs" "$HERDR_TASKS_ROOT/tk/ws/tidy-tabs.asked"
 printf '2999-01-01T00:00:00Z\tx\n' > "$HERDR_TASKS_ROOT/tk/notes/wake-schedule.tsv"
 [ -z "$(run_tidy '2026-12-23 0935')" ]; check "tidy: a booked wake-up -> silent" $?
