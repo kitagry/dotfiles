@@ -61,7 +61,7 @@ while IFS=$'\t' read -r name branch rest; do
   esac
   sig=$(git -C "$wt" rev-parse --short=8 HEAD):$pr
   # A kept worktree stays hidden while its signature is unchanged.
-  if awk -F'\t' -v n="$name" -v s="$sig" '$1 == n && $2 == s { f = 1 } END { exit !f }' "$dir/notes/keep-tabs" 2> /dev/null; then
+  if awk -F'\t' -v n="$name" -v s="$sig" '{ k = $2; gsub(/^\[|\]$/, "", k) } $1 == n && k == s { f = 1 } END { exit !f }' "$dir/notes/keep-tabs" 2> /dev/null; then
     continue
   fi
   # Asked today already (and neither kept nor removed): leave it for tomorrow.
@@ -78,4 +78,4 @@ done < <("$script_dir/../task-status.sh" "$task" 2> /dev/null || true)
 [ -n "$found" ] || exit 0
 # Recorded only now: a check killed by the watch's timeout loses its output, so it must not count as asked.
 printf '%s\n' "$asked_now" >> "$asked"
-echo "tidy: finished worktrees with nothing to lose (merged-check OK, PR merged/closed): $found. Remove each with ~/.claude/skills/herdr-task/scripts/task-remove-repo.sh $task <name> (add --force when it says unpushed after a squash merge). If one is still needed, keep it by appending a line to notes/keep-tabs: <name><TAB><signature in brackets><TAB><reason>. No reply needed."
+echo "tidy: finished worktrees with nothing to lose (merged-check OK, PR merged/closed): $found. Remove each with ~/.claude/skills/herdr-task/scripts/task-remove-repo.sh $task <name> (add --force when it says unpushed after a squash merge). If one is still needed, keep it by appending a line to notes/keep-tabs: <name><TAB><signature, with or without the brackets><TAB><reason>. No reply needed."
