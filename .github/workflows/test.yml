@@ -101,5 +101,6 @@ jobs:
           bash --version | head -1
           bash .claude/skills/herdr-task/tests/watch-tick.test.sh
           bash .claude/skills/herdr-task/tests/actions-lint.test.sh
+          bash .claude/skills/herdr-task/tests/pr-status.test.sh
           # kubectl-ro is started through /usr/bin/env bash, which is 3.2 where ~/.local/bin and mise are not on PATH.
           bash tests/kubectl-ro_test.sh

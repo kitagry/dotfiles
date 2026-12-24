@@ -95,7 +95,7 @@ PR のレビューや CI のように「外で変わるもの」を待つとき�
 - 30 分ごとに `scripts/watch-tick.sh` を 1 回走らせて終了する。macOS は launchd の LaunchAgent、Linux は systemd の user timer (oneshot service + timer) が起動する (常駐ループではないので、ゾンビも孤児も出ず、再起動後も自動で動く)
 - `~/tasks/<task>/watch.d/*.sh` を全部走らせ、**標準出力が空でなければ** `task-ask.sh <task> "[watch] <出力>" --no-wait` でそのタスクのコーディネーターを起こす。1 タスクの複数チェックは 1 通にまとめる (複数が出力したときだけ `<チェック名>:` が付く)。コーディネーターが起動していない・プロンプトで止まっているときは `~/tasks/.inbox` に追記する
 - 登録は `watch.d/` にスクリプトを置くだけ。タスクを閉じるとディレクトリごと `_archive` に移るので、登録も自動で消える
-- 全タスク共通のチェックは skill の `scripts/watch.common.d/*.sh` に置く。各タスクで watch.d より先に走り、cwd・環境変数・timeout・ログの扱いは watch.d と同じ。メッセージとログでは `common/<名前>` と出る (タスクの watch.d と同じ名前でも区別でき、両方走る)。状態は `$WATCH_STATE_DIR` = `~/tasks/<task>/watch.state/common/` に分かれる。今あるのは `actions-lint.sh` (ACTIONS.md を `htask actions lint` し、前回から増えた違反の行番号と参照だけを出す。初回は覚えるだけで何も出さない)
+- 全タスク共通のチェックは skill の `scripts/watch.common.d/*.sh` に置く。各タスクで watch.d より先に走り、cwd・環境変数・timeout・ログの扱いは watch.d と同じ。メッセージとログでは `common/<名前>` と出る (タスクの watch.d と同じ名前でも区別でき、両方走る)。状態は `$WATCH_STATE_DIR` = `~/tasks/<task>/watch.state/common/` に分かれる。今あるのは `actions-lint.sh` (ACTIONS.md を `htask actions lint` し、前回から増えた違反の行番号と参照だけを出す。初回は覚えるだけで何も出さない) と `pr-status.sh` (PR の状態。下の「PR の見張りは watch.d に書かない」)
 - **終わった tab・タスクの片付けは人が思い出さなくても回る** (1 日 3 回、9:30・13:30・17:30 JST。逃したら次の watch で実行、該当なしは無出力)。(1) `watch.common.d/tidy-tabs.sh`: `merged-check.sh` が OK・dirty なし・PR が merged/closed の worktree (tab の無いものも) があるとき、そのタスクのコーディネーターを起こす。コーディネーターは自分で `task-remove-repo.sh <task> <name>` で外す (聞き返さない)。まだ要るものは `notes/keep-tabs` に `<name><TAB><メッセージの署名 (括弧はあってもなくても可)><TAB><理由>` を足せば、commit か PR の状態が変わるまで出ない。agent が作業中・予約 (`wake-schedule.tsv`) ありのタスクは起こさない。(2) `archive-candidates.sh` (watch-tick.sh の最後): 未完了 ACTIONS が 0 件 (nothing left / ⏳ だけ) か 1 件 (返事 1 つで閉じられる)・worktree なし・予約なし・作業中でないタスクを master の受信箱に 1 行で出す。master が見て `task-close.sh` で閉じる。ACTIONS.md が変わらない限り 7 日は再掲しない。`<tasks_root>/.archive-keep` (`<task><TAB><署名 (括弧はあってもなくても可)><TAB><理由>`) で外せる。常駐の always-on は対象外
 - 二重起動は `~/tasks/.watch.lock/` (mkdir ロック。クラッシュ後の古いロックは回収する)、各チェックは 60 秒 (`WATCH_TIMEOUT`) で打ち切る。終了コードが 0 でない・タイムアウトしたチェックの出力は転送せず `~/tasks/.watch.log` に書く (上限 `WATCH_LOG_MAX_LINES`、既定 500 行)
 - `~/tasks/.watch-last` に最後に完走した時刻が入る。止めたいときは `touch ~/tasks/.watch-disabled` (消せば再開)
@@ -121,11 +121,12 @@ PR のレビューや CI のように「外で変わるもの」を待つとき�
 - 外部 API は**まとめて 1 回**で呼ぶ。PR が 10 本あるなら `gh pr view` を 10 回ではなく GraphQL の alias で 1 クエリにする。30 分ごとでもレート制限を食わない
 - API の取得に失敗 (空の応答) したときは何も出さず、**状態も上書きしない**。次回に差分として拾える
 - スクリプトは冪等に。途中で打ち切られても (60 秒 timeout) 次回やり直せば同じ結果になるよう、状態は最後に一度だけ書く
+- **PR の見張りは watch.d に書かない** (2026-12-24)。`watch.common.d/pr-status.sh` がタスクの worktree の branch の open PR と自分が作った PR を全タスクで見て、draft・reviewDecision・人/bot のレビューとコメントの新着・checks・未解決数・競合・merge queue・merge/close の変化を 1 通で知らせる (初回は記録だけ、通信失敗は何も出さず状態も変えない)。承認済み + 必須 CI 成功 + 未解決 0 + 非 draft + 競合なしになると `READY to merge: ...` の 1 行が出て、open のままなら 1 日 1 回また出る。既にある手書きの PR 見張りは `scripts/pr-watch-migrate.sh` で一覧し (`--apply` で PR だけを見るものを `watch.d/_off/` へ退避。戻せる)、二重に知らせない。下の例は PR 以外 (デプロイ・ログなど) を見る書き方の見本
 - 共通チェック (`watch.common.d/`) は launchd が `/bin/bash` (macOS では 3.2) で起動する watch-tick.sh から走るので、bash 3.2 で動く書き方にする (連想配列・`mapfile` を使わない)
 
 ```bash
 #!/usr/bin/env bash
-# watch.d/prs.sh: print only the PRs whose state changed since the last pass.
+# watch.d/<name>.sh (example shape only; PRs are covered by pr-status.sh): print only what changed since the last pass.
 set -uo pipefail
 STATE="$WATCH_STATE_DIR/prs.state"
 LIST="$HERDR_TASK_DIR/watch.d/prs.list"   # one "owner/repo#number" per line
@@ -334,7 +335,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 ```
 
 - コーディネーターが idle のときだけ (working / blocked は exit 4)。`<task>/.coordinator-agent` に `codex` と記録し、`/exit` → `start-claude-agent.sh` (記録を読んで codex で、`--add-dir ~/tasks` 付き) → 役割を伝える指示を送る。TASK.md・ACTIONS.md・notes/ は残り、**会話は引き継がれない**ので、先に TASK.md に決定事項が足りているか読む
-- codex のコーディネーターに無いもの: `/loop`・CronCreate・ScheduleWakeup・Monitor・バックグラウンド処理の完了通知・ACTIONS.md を編集するたびの書式検査 hook。外の変化 (PR のレビュー・CI) を待つときは watch.d の check スクリプトを置く (上の「見張り」)。ACTIONS.md を編集したら `actions-lint.sh` を回す
+- codex のコーディネーターに無いもの: `/loop`・CronCreate・ScheduleWakeup・Monitor・バックグラウンド処理の完了通知・ACTIONS.md を編集するたびの書式検査 hook。外の変化を待つときは watch.d の check スクリプトを置く (PR の状態は共通の `pr-status.sh` が見るので書かない。それ以外の CI・デプロイなど) (上の「見張り」)。ACTIONS.md を編集したら `actions-lint.sh` を回す
 - task-ask.sh / task-reply.sh は codex の返答も読める (`~/.codex/sessions` の rollout)。承認で止まらないよう `~/.codex/rules/herdr-task.rules` が herdr-task の scripts と読み取りの git / gh / herdr を許可する (`setup_agent_links.sh` が生成)
 - 戻すときは `switch-coordinator.sh <task> --agent claude` (Claude の直近の会話を `--continue` で再開)
 
