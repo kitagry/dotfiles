@@ -63,3 +63,7 @@ prefix_rule(pattern=["git", "worktree", "list"], decision="allow", justification
 prefix_rule(pattern=["git", "branch", ["--list", "-a", "-r", "--show-current", "-vv"]], decision="allow", justification="read-only git")
 prefix_rule(pattern=["gh", ["pr", "issue"], ["view", "list", "checks", "diff", "status"]], decision="allow",
             justification="read-only gh")
+prefix_rule(pattern=["gh", "search", ["prs", "issues", "code", "repos", "commits"]], decision="allow", justification="read-only gh")
+prefix_rule(pattern=["gh", ["release", "label"], ["view", "list"]], decision="allow", justification="read-only gh")
+prefix_rule(pattern=["gh", "repo", "view"], decision="allow", justification="read-only gh")
+prefix_rule(pattern=["@HOME@/.claude/skills/pr-fix/scripts/review-threads.sh"], decision="allow", justification="read-only review thread list")

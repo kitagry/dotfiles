@@ -13,14 +13,13 @@
 プロジェクトの知識は `CLAUDE.local.md` に記録。定期的に見直して古い情報を削除。
 
 ## GitHub操作ルール (Claude Code)
-GitHubのPR/Issue/レビューコメント等を読み取る際は、`gh api` や `gh pr view` ではなく **必ず GitHub MCP ツールを使う**こと。
-- PR本体・レビュー・インラインコメント取得: `mcp__github__pull_request_read`
-- Issue取得: `mcp__github__issue_read`
-- 一覧: `mcp__github__list_pull_requests` / `list_issues` / `list_commits` / `list_branches` / `list_releases` / `list_tags` / `list_issue_types`
-- 検索: `mcp__github__search_pull_requests` / `search_issues` / `search_code` / `search_repositories` / `search_users`
-- その他: `mcp__github__get_file_contents` / `get_commit` / `get_me` / `get_label` / `get_latest_release` / `get_release_by_tag` / `get_tag` / `get_team_members` / `get_teams`
-
-settings.json で許可済みは個別ツール名のみ（**ワイルドカードは効かない** ので注意）。許可されていない読み取り系MCPを使いたい場合は明示的に追加すること。理由: `gh api` を許可するとPOST等の書き込みも通ってしまうため、settings.jsonではMCPの読み取り系のみを個別許可している。
+GitHub の読み取りは **`gh` コマンド**で行う (2026-12-24 から。GitHub MCP は下の「MCP を残すもの」だけ)。出力が大きくならないよう **`--json <項目>` と `--jq` で必要な項目だけ取り、一覧には `--limit` (件数の上限) を付ける**。
+- PR 本体・レビュー・コメント・commit・ファイル: `gh pr view <番号> --json title,body,state,reviews,comments,commits,files --jq ...` / `gh pr diff` / `gh pr checks` / `gh pr list --json ... --limit N`
+- **レビュー指摘の一覧と解決状況** (`gh pr view` では取れない): `~/.claude/skills/pr-fix/scripts/review-threads.sh <owner/repo> <番号> [--state unresolved|resolved|all]` (読み取り専用。outdated・返信・本文つき。続きがあれば `NOTE:` で示す)
+- Issue: `gh issue view <番号> --json ... --comments` / `gh issue list --json ... --limit N`
+- 検索: `gh search prs|issues|code|repos|commits`。リリース・ラベル・repo: `gh release view|list` / `gh label list` / `gh repo view`
+- **`gh api` は許可しない** (POST 等の書き込みも通ってしまうため)。`gh pr edit` などの書き込みも許可リストに入れない
+- **MCP を残すもの** (gh の読み取り専用の動詞が無い): `get_file_contents` (他 repo のファイル。手元に clone があれば `ghq get` + Read でもよい) / `get_commit` / `list_commits` / `list_branches` / `get_tag` / `list_tags` / `get_team_members` / `get_teams` / `search_users` / `list_issue_types` / `get_me`。許可は個別ツール名のみ (**ワイルドカードは効かない**)
 
 - Stacked PRs の手順と制約は `stacked-prs` skill を参照
 - PR / MR の assignee: GitLab は `mcp__mcp-gitlab__create_merge_request` の args に `assignee_ids: [<自分のID>]` を入れる (作成後なら `mcp__mcp-gitlab__update_merge_request` で追加)。自分の ID は `mcp__mcp-gitlab__whoami` で取得
