@@ -86,4 +86,28 @@ create_with dedicated claude --coordinator claude
   [ -z "$(new_coordinator_agent)" ]
 )
 check "restore ignores changes to usage" $?
+role_prompt() (
+  source "$scripts/lib.sh"
+  coordinator_role_prompt example
+)
+prompt=$(role_prompt)
+[[ "$prompt" == *"Claude 固有のものだけ --agent claude"* ]]
+check "default coordinator keeps the original routing instruction" $?
+echo primary_agent=codex >> "$config"
+prompt=$(role_prompt)
+[[ "$prompt" != *"--agent claude"* && "$prompt" == *"独立レビュー"* && "$prompt" == *"send-instruction.sh"* && "$prompt" == *"task-report.sh"* && "$prompt" == *"[consult]"* ]]
+check "primary coordinator delegates and reports without fallback" $?
+create_with primary codex
+create_with override claude --coordinator claude
+! AGENT_USAGE_NOW=bad bash "$script" broken >/dev/null 2>&1 && [ ! -e "$HERDR_TASKS_ROOT/broken" ]
+check "picker failure before creating task" $?
+
+skill="$here/../SKILL.md"
+! grep -E '^[[:space:]]*eval .*\$\(.*(task-create|task-add-repo|task-adopt|review-pane)\.sh' "$skill"
+check "skill: check command status before eval" $?
+grep -Eq '^result=.*task-create\.sh .*\|\| exit ' "$skill"
+check "skill: failed creation stops before reusing pane variables" $?
+grep -Eq '主担当.*[Cc]odex.*未導入.*未完了.*報告' "$skill"
+check "skill: missing primary reviewer leaves review incomplete" $?
+
 exit "$fails"

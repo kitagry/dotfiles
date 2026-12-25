@@ -6,12 +6,21 @@ allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(
 
 # Task workspace on herdr
 
+## 主担当の指定（任意）
+
+管理外の config で `primary_agent` と `sub_agent` がどちらも `codex` の場合は、以下を後述の通常手順より優先する。
+
+- 新規・復元・コーディネーター・レビューは Codex が既定。本人の明示指定と記録済みの担当を守る。比較試験や稼働中の tab を切り替えず、既存の記録も書き換えない。
+- repo の作成・取り込みで明示した Claude は `agent: claude` として保存する。無印や記録なしの復元では `--continue` があっても新しい会話を開始し、TASK.md と作業差分から引き継ぐ。コーディネーターの復元には `start-claude-agent.sh` を使う。
+- 使用比や 80% の警戒値では切り替えない。上限到達（有効な到達通知または 100%）で `pick` は理由を出して exit 3。判定失敗時も自動起動せず、理由と再開条件を報告する。実行中の上限や専用機能が必要な場合も Claude に戻さず、理由と再開条件を報告する。prod 書き込み・ログイン・秘密読み出しは人間に依頼する。
+- PR 前はコミット後に `codex-review.sh` で独立レビューを行う。別 pane が必要なら `review-pane.sh open` の成功を確認してから、差分と検証結果を添えて読み取り専用のレビューを依頼する。Claude 専用コマンドは送らない。指摘は実装担当が検証する。
+
 ## 構成
 
 1 タスク = 1 herdr workspace。repo の worktree はその中の tab として並べる。
 
 ```
-~/tasks/<task>/              ← workspace "<task>" / tab "task" (左 pane: コーディネーター Claude / 右 pane: ACTIONS.md の表示)
+~/tasks/<task>/              ← workspace "<task>" / tab "task" (左 pane: コーディネーター / 右 pane: ACTIONS.md の表示)
   TASK.md                    ← 2行目に created: YYYY-MM-DD。ゴール・repo 一覧・repo をまたぐ決定事項・merge 順
   ACTIONS.md                 ← 人間の判断・作業が要るもの (コーディネーターが更新)。右 pane で `scripts/actions-view.sh ACTIONS.md` (yourturn で表示し、`R` で返事できる。yourturn が無いマシンでは 15 秒ごとに mdcat で描き直す)
   bqls/                      ← tab "bqls"      (branch: <task>)
@@ -47,10 +56,10 @@ allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(
 人間 ⇄ master Claude (dotfiles などで開いているオーケストレーター)
           │ ↓ task-ask.sh / task-reply.sh / task-list.sh     ↑ task-report.sh (~/tasks/.inbox に追記)
           ▼
-       tab "task" の Claude (コーディネーター。task-create.sh が起動する)
+       tab "task" の agent (コーディネーター。task-create.sh が起動する)
           │ ↓ send-instruction.sh / read-pane.sh             ↑ task-report.sh ("[<tab label>] ...")
           ▼
-       各 repo の tab の Claude (実装担当)
+       各 repo の tab の agent (実装担当)
 ```
 
 - 人間は基本的に master と話す。master はタスクの状況を `task-list.sh` / `task-reply.sh` で見て、指示や質問は `task-ask.sh` でコーディネーターに渡す
@@ -199,22 +208,24 @@ yourturn が無いマシンでは、15 秒ごとに描き直すループで表�
 ### 1. タスクを作る
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-create.sh "$TASK")"
+result="$(~/.claude/skills/herdr-task/scripts/task-create.sh "$TASK")" || exit 1
+eval "$result"
 # => WS_ID / PANE_ID (tab "task" の pane) / TASK_DIR
 ```
 
 - TASK.md と ACTIONS.md の雛形を作り、tab "task" を左右に分割する。右 (幅 35%、pane の label は `ACTIONS`) で `actions-view.sh ACTIONS.md` (yourturn があれば yourturn) を動かし、focus は奪わない。分割や actions-view.sh の起動に失敗しても WARN を出して続行する。`PANE_ID` はこれまでどおり左のコーディネーターの pane
-- tab "task" ではコーディネーターの Claude (agent 名 `<task>-task`) まで起動される。起動に失敗しても WARN を出して続行するので、その場合は手順 4 の `start-agent.sh` で起動し直す
+- tab "task" にはコーディネーター（`<task>-task`）が起動する。起動失敗時は原因を確認し、`start-claude-agent.sh` で再試行する。
 - 同名のディレクトリか workspace が既にあれば exit 1 する。既存タスクに repo を足したいだけなら手順 2 から始める
 
 ### 2. repo を足す (repo ごとに繰り返す)
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--base BASE] [--branch BRANCH] [--label LABEL] [--agent claude|codex|agy|sub|auto])"
+result="$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--base BASE] [--branch BRANCH] [--label LABEL] [--agent claude|codex|agy|sub|auto])" || exit 1
+eval "$result"
 # => TAB_ID / AGENT / PANE_ID / WT_PATH / BRANCH
 ```
 
-- **`--agent` を付けなければ `auto`**: `agent-usage.py pick` の結果 (claude、またはサブの codex) で決まり、TASK.md の行に `agent: codex` と記録され、`AGENT=` に出る。`start-agent.sh` も、付けなければこの記録を読む (記録が無い tab の新規起動は pick)。**tab を作る・起動するときに、毎回自分で agent を決め直さない**。prod・秘密に触る作業や、人間が agent を指定した tab だけ `--agent claude` / `--agent codex` を付ける
+- `--agent` の既定は `auto`。選択結果は `AGENT` に出る。明示指定は作成時に渡し、起動時は TASK.md の記録を使う。
 
 - `git fetch origin <base>` → `git worktree add --no-track -b <branch> <task_dir>/<dir> origin/<base>` → tab を作成し、TASK.md の `## Repos` に1行追記する
 - `--label` を省略すると `<repo>`、2本目以降は `<repo>-2` のように連番。`--branch` を省略すると `<task>`、`<task>-2`
@@ -228,39 +239,40 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" [--
 すでに作業中のディレクトリ (repo 本体の checkout、別の場所にある linked worktree、git でないメモのディレクトリなど) を、そのままタスクの tab にしたいとき:
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR" [LABEL] [--agent A])"
+result="$(~/.claude/skills/herdr-task/scripts/task-adopt.sh "$TASK" "$PATH_TO_DIR" [LABEL] [--agent A])" || exit 1
+eval "$result"
 # => TAB_ID / PANE_ID
 ```
 
 - `~/tasks/<task>/` には移動しない。Claude Code の会話履歴は cwd ごとに保存されるので、移動すると `claude --continue` で続きを再開できなくなるため
 - 取り込んだパスは `~/tasks/<task>/.adopted` に記録される。`task-status.sh` には `adopted:` 付きで表示され、`task-close.sh` は**削除しない** (tab を閉じるだけ)
 - そのパス (linked worktree なら main repo) が trust されていなければ exit 1 する
-- 前回の Claude の会話の続きから再開するなら、`start-agent.sh "$PANE_ID" "$TASK-<label>" --continue` (サブの tab なら `--agent` も)。ただし**同じディレクトリで古い Claude がまだ動いているなら、先にその workspace を閉じてから**起動する
+- 同じディレクトリで既存の担当が動いていないことを確認してから、会話の再開には `start-agent.sh "$PANE_ID" "$TASK-<label>" --continue` を使う。
 
 ### 3. TASK.md の Goal を書く
 
 `$TASK_DIR/TASK.md` の `## Goal` にゴールを書く。repo をまたぐ決定事項 (command 名、API の形など) が既に分かっていれば `## Decisions` にも書く。
 
-### 4. Claude を起動して指示を送る
+### 4. agent を起動して指示を送る
 
 コーディネーターには `task-ask.sh` で最初の指示 (下記) を送る:
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/task-ask.sh "$TASK" "$INSTRUCTION" --no-wait
-~/.claude/skills/herdr-task/scripts/task-loop.sh "$TASK" [10m]   # コーディネーターに定期チェックの /loop を仕込む
+~/.claude/skills/herdr-task/scripts/task-loop.sh "$TASK" [10m]   # Claude の場合のみ、コーディネーターに定期チェックの /loop を仕込む
 ```
 
 - `task-loop.sh` は `/loop <interval> <定期チェックの指示>` をそのまま送る (`[master]` を付けるとスラッシュコマンドとして解釈されないので task-ask.sh は使わない)。全 tab の PR が merge されたらコーディネーター自身が loop を止める
 - master 側の定期チェックがまだ無ければ、CronCreate で仕込む (`~/tasks/.inbox` を読んで空にする + 各タスクの ACTIONS.md を `~/tasks/ACTIONS.md` に集約する + 前回の返答を scratchpad に保存して差分だけ見る。報告は「確認したいこと」/ blocked / merge などの節目だけ)
 
-repo の tab は、コーディネーターに起動・指示させるのが基本。**repo の tab は `start-agent.sh` で起動する** (`--agent` を付けない = TASK.md の記録、無ければ `agent-usage.py pick`。codex の比を上げるため、これが既定)。`--agent claude` を付けるのは「codex に向かない作業」(下の「向く作業・向かない作業」: prod 操作・秘密を扱う・Claude 固有の skill が要る) と、コーディネーター自身 (`<task>-task`) だけ。`start-claude-agent.sh` で repo の tab を起動しても、名前が `-task` で終わらなければ同じ pick を通る (`--model sonnet` は claude 以外では捨てる。`--continue` で記録の無い pane は claude のまま)。master や自分で起動するときは:
+repo の tab はコーディネーターが `start-agent.sh` で起動する。通常は `--agent` を省き、TASK.md の記録と選択規則に従う。互換用の `start-claude-agent.sh` も同じ規則を使い、Claude 以外では Claude 用の引数を捨てる。
 
 ```bash
-~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" --agent "$AGENT"   # task-add-repo.sh が決めた AGENT。付けなくても TASK.md の記録を読む (下の「サブの agent」)
+~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" || exit 1
 ~/.claude/skills/herdr-task/scripts/send-instruction.sh "$PANE_ID" "$INSTRUCTION"
 ```
 
-- `start-agent.sh <pane> <name> [--agent ...] [--continue] [-- <agent の引数>...]`。`--` の後ろはそのまま agent に渡る (例: `... "$TASK-<label>" -- --model sonnet`、`--continue` と併用なら `--continue -- --model sonnet`)。**`--model sonnet` のような引数は claude のときだけ** (agent が codex のときに渡すと起動しない。`AGENT` が claude のときだけ付ける)。未知の引数は usage を出して exit 2。claude では `--mcp-config` / `--settings` は拒否される。`start-claude-agent.sh` は同じ引数で claude を起動する (前からの allow と手順のために残している)
+- `start-agent.sh <pane> <name> [--agent ...] [--continue] [-- <agent の引数>...]`。`--` の後ろはそのまま agent に渡る (例: `... "$TASK-<label>" -- --model sonnet`、`--continue` と併用なら `--continue -- --model sonnet`)。**`--model sonnet` のような引数は claude のときだけ** (agent が codex のときに渡すと起動しない。`AGENT` が claude のときだけ付ける)。未知の引数は usage を出して exit 2。claude では `--mcp-config` / `--settings` は拒否される。
 - agent 名は session 全体で一意である必要があるので `<task>-<tab label>` にする (例: `bqls-dry-run-command-task`、`bqls-dry-run-command-bqls`)
 - `start-agent.sh` は idle になるまで待つ。trust ダイアログが出たら自動では答えず exit 1 する (trust するかどうかはユーザーが判断することなので)
 - `send-instruction.sh` は起動直後に入力が取りこぼされるケースを、画面に指示文が出ていないことを確かめた上で再送する。二重送信はしない
@@ -268,20 +280,21 @@ repo の tab は、コーディネーターに起動・指示させるのが基�
 
 ### サブの agent (codex / agy)
 
-どのマシンも Claude がメイン (master・コーディネーター・実装担当の既定)。マシンごとにサブの agent を 1 つ、`~/.config/herdr-task/config` (dotfiles 管理外) に書く。会社 = codex、プライベート = agy:
+サブの agent は `~/.config/herdr-task/config` (dotfiles 管理外) で指定する。
 
 ```
 sub_agent=agy
 ```
 
-実装担当の tab をサブで動かすときは、起動に `--agent` を付ける。TASK.md にも残すため、`task-add-repo.sh` にも同じ `--agent` を渡す (`## Repos` の行の括弧が `(branch: ..., base: ..., agent: agy)` になる。`sub` はそのマシンの agent 名で書かれる。付いていない行は claude。行末の状況を書き換えるときに消さない)。起動し直すときはその行の agent で起動する。`task-add-repo.sh` の前に作った tab をサブにしたなら、その行の括弧に手で `, agent: <名前>` を書き足す:
+実装担当の tab をサブで動かすときは、起動に `--agent` を付ける。TASK.md にも残すため、`task-add-repo.sh` にも同じ `--agent` を渡す (`## Repos` の行の括弧が `(branch: ..., base: ..., agent: agy)` になる。`sub` はそのマシンの agent 名で書かれる。行末の状況を書き換えるときに消さない)。起動し直すときはその行の agent で起動する。`task-add-repo.sh` の前に作った tab をサブにしたなら、その行の括弧に手で `, agent: <名前>` を書き足す:
 
 ```bash
-eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --agent sub)"
+result="$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --agent sub)" || exit 1
+eval "$result"
 ~/.claude/skills/herdr-task/scripts/start-agent.sh "$PANE_ID" "$TASK-<tab label>" --agent sub [-- <agent の引数>...]
 ```
 
-- `start-agent.sh <pane> <name> [--agent claude|codex|agy|sub] [--continue] [-- <args>...]`。`--agent` を付けなければ、その pane の worktree の TASK.md の記録 (無い行は claude)、記録が無ければ `auto` (`agent-usage.py pick`。agy は選ばない。`--continue` で記録が無ければ claude)。`start-claude-agent.sh` はこれの `--agent claude`。`auto` は pick の結果で、`sub` は config の `sub_agent` に読み替え、無ければ exit 2
+- `start-agent.sh` の `auto` は pick の結果、`sub` は config の `sub_agent` を使う。主担当の指定がない場合、無印の行や記録のない pane の `--continue` は Claude を使う。
 - 承認は「作業ディレクトリへの書き込みとネットワークは許可、サンドボックスの外に出るときだけ聞く」で起動する: codex は `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --ask-for-approval on-request`、agy は `--mode auto`。agy は報告と書き留め (`task-report.sh` / `note.sh`) だけを、その起動の間だけ許可する (`--settings`。`~/.gemini` は書き換えない。auto モードは他の agent の pane に送る報告を毎回聞くため)。agy への指示では、これらのスクリプトを `~/.claude/skills/herdr-task/scripts/task-report.sh` のパスで呼ばせる (許可はパスの前方一致)。`--` の後ろに自分で sandbox / 承認 / mode / `--settings` を渡すと既定は付かない。聞かれたら tab で止まり、herdr の状態が blocked になる (`task-list.sh` の `blocked=`)。read-pane.sh で中身を見て人間に回す
 - agy の auto モードは、作業ディレクトリの外への書き込み・`curl` も聞かずに通す (2026-12 の 1.5.30 で確認)。外に書かせたくないものは指示で禁じる
 - ターンを終えた agent の状態は idle ではなく done になることがある。どちらも入力を受け付ける
@@ -289,7 +302,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - codex / agy にも trust がある。出たら `start-agent.sh` は答えずに exit 1 する (claude と同じく trust は人間が判断する)。agy の trust はフォルダごとで、親 (`~/tasks`) を trust しても子には効かない (1.5.30 で確認)。そこで `task-add-repo.sh` / `task-adopt.sh` に `--agent agy` (`sub` が agy になる場合も) を渡すと、元の repo (adopt ならそのパス。linked worktree なら main repo) が agy で trust 済みか、Claude で自分自身か `~/tasks` の外の祖先 (ghq のディレクトリなど) で trust 済みなら、worktree を agy の `~/.gemini/antigravity-cli/settings.json` の `trustedWorkspaces` に足す (人間が認めた「trust は人間が判断する」の例外)。`~/tasks` (やその上の `$HOME`) の trust でたどれるだけなら足さない (worktree を置くための便宜で、中身を人間が見たわけではないため)。足さなかったとき・ファイルが無い・JSON が壊れているときは NOTE / WARN が出るので、人間に pane で答えてもらう。`task-remove-repo.sh` / `task-close.sh` は消した worktree の項目を外す (adopt したパスの項目は残す)。起動中の agy が設定を書き戻して項目を消すことがあるので、`start-agent.sh` は agy の起動後に項目が残っているかを確かめ、消えていたら WARN を出す
 - **master へ**: 人間に「この repo はサブで」と言われたら、コーディネーターへの指示に「`--agent sub` で起動して」と書く
 
-**新しい tab の agent の選び方 (Claude とサブの agent を同じくらい使う)**: マシンのサブの agent (`~/.config/herdr-task/config` の `sub_agent`。会社 = codex、プライベート = agy) と Claude の使用量を同じくらいにしたい。tab を作る前に `agent-usage.py pick` を回し、出た agent を既定にする:
+**主担当の指定がない場合の選択規則**。tab 作成時は `agent-usage.py pick` で利用比と上限を確認する。
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/agent-usage.py pick     # => "codex  (codex share 4.2% < target 20%)" / "claude  (理由)"
@@ -304,10 +317,10 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - `pick` が claude を返す条件 (上から): sub_agent が無い / codex が上限に当たった (窓がまだリセットされていない) / codex の 5 時間か週の窓が 80% 以上 / サブの比が目標以上。目標は config の `sub_share_target=<%>` (`codex_share_target` も読む。既定 20。プランを上げるまでは低めのまま)
 - **既定より作業の種類が優先**。下の表で Claude と書いてある作業 (複数 repo の設計・日本語の文書・prod 環境の操作・秘密に触る作業) は、pick がサブでも Claude の tab で回す。逆に pick が claude でも、人間が「codex で」「agy で」と言った tab はその agent
 - サブに回してよい作業。codex: 1 repo で完結し、テストで確かめられる実装 (issue が明確なもの、lint・依存更新・テスト追加・マイグレーション)、CI の失敗調査、PR のレビュー。agy: push や破壊的な操作を伴わない作業だけ (下の表の agy の行: 記事・下調べ・資料読み・ログ解析)。agy が pick の結果でも、実装して push する tab は Claude にする
-- **サブの tab が上限で止まったら**: codex は `agent-usage.py` の codex limits に REACHED が出る、または read-pane.sh で tab に usage limit の表示が出ている。agy は read-pane.sh で quota や上限のエラーが出ている (agy の上限は測れない)。その tab は Claude で起動し直す: 同じ worktree で `start-agent.sh <pane> <name> --agent claude` (サブのセッションは引き継げないので、`git log` / `git diff` と TASK.md の状況を渡して続きを頼む)。TASK.md の `## Repos` のその行の `agent: codex` (agy なら `agent: agy`) を消す (claude は括弧に何も付けない)。リセット後にサブへ戻すのは人間が言ったときだけ
+- **主担当の指定がなく、サブの tab が上限で止まったら**: codex は `agent-usage.py` の codex limits に REACHED が出る、または read-pane.sh で tab に usage limit の表示が出ている。agy は read-pane.sh で quota や上限のエラーが出ている (agy の上限は測れない)。その tab は Claude で起動し直す: 同じ worktree で `start-agent.sh <pane> <name> --agent claude` (サブのセッションは引き継げないので、`git log` / `git diff` と TASK.md の状況を渡して続きを頼む)。TASK.md の `## Repos` のその行の `agent: codex` (agy なら `agent: agy`) を消す (claude は括弧に何も付けない)。リセット後にサブへ戻すのは人間が言ったときだけ
 - 比は master の定期チェックと夕方のまとめで `agent-usage.py brief` の 1 行を出して見る
 
-**使い分け** (コーディネーターが作業の種類で決める。種類で決まらないときは上の pick に従う):
+**主担当の指定がない場合の使い分け** (コーディネーターが作業の種類で決める。種類で決まらないときは上の pick に従う):
 
 **既存の Claude の repo tab に新しい実装作業を渡すとき (2026-12-16 人間 OK。Claude の 7d limit を節約し、codex の割合を上げるため)**: tab が **idle** で、作業が「codex に回さない作業」(下) でなければ、Claude のまま指示せず codex に起こし直す。作業途中 (working / blocked) の tab はそのまま (`switch-agent.sh` が exit 4 で何もしない)。
 
@@ -322,7 +335,7 @@ eval "$(~/.claude/skills/herdr-task/scripts/task-add-repo.sh "$TASK" "$REPO" --a
 - 呼ぶ前に、その tab の今までの作業と次の作業が「codex に回さない作業」でないことを確かめる (prod・秘密・Claude 固有の skill)。該当するなら呼ばず、Claude のまま指示する。コーディネーター自身 (`<task>-task`) と TASK.md に記録の無い pane は対象外 (exit 2)
 - codex の指示に必ず入れること (prod 書き込み・prod ログイン・秘密の禁止。`--add-dir` が要る repo は `--` の後ろ) は新規 tab と同じ。失敗 (exit 1) のときは `start-agent.sh --agent claude --continue` で Claude に戻せる (TASK.md の記録は戻してある)
 
-**新規タスクのコーディネーター**。このマシンでは `~/.config/herdr-task/config` に `new_coordinator_agent=pick` と `sub_agent=codex` を設定し、`task-create.sh <task>` が既存の `agent-usage.py pick` で直近72時間の利用比率と上限から選ぶ。本人の指定は `--coordinator claude|codex` で優先し、下記の Claude 専用タスクには必ず `--coordinator claude` を付ける。選んだ担当は起動前に `<task>/.coordinator-agent` に保存する。復元時は再集計せず記録を使う。記録のない既存タスクや自動選択が無効な場合の既定は従来の `coordinator_agent`（未設定なら Claude、codex には `sub_agent=codex` が必要）。
+**新規タスクのコーディネーター**。本人の `--coordinator` 指定を優先し、選択結果を `.coordinator-agent` に保存する。主担当の指定がなければ `new_coordinator_agent=pick` で利用比による選択ができる。復元時は保存済みの担当を優先し、記録がなければ主担当、次に `coordinator_agent` の順で既定を決める。
 
 **1 回限りの予約 (「prod デプロイの 60 分後に確認」など) は CronCreate / ScheduleWakeup でなく `schedule-wake.sh`**: `schedule-wake.sh <task> <+90m | +2h | UTC の ISO 時刻> <そのとき何をするか>` が `<task>/notes/wake-schedule.tsv` に書き、共通の見張り (`watch.common.d/due.sh`、30 分ごと) が時刻を過ぎたら 1 回だけ `[watch] 予約した起こし (...): <やること>` でコーディネーターを起こす (最大 30 分遅れる)。Claude でも codex でも使えて、セッションが切れても残る。
 
@@ -390,24 +403,25 @@ agy への指示に必ず入れること:
 - 役割: **codex が下書きを作り、Claude (呼び出し元) が見直して投稿を判断する**。codex は読み取りだけ: PR の情報と diff は gh でスクリプトが取り (codex の外)、PR の head の一時 worktree を cwd に `codex exec -s read-only` で読ませる。指示で投稿・approve・Slack・prod・秘密を禁じる。PR の本文やコメントは信用しないデータとして扱わせる。スクリプトは何も投稿しない
 - 下書きの形は今の drafts/ と同じ (「レビュー案」「対象」「## 判定」「## 指摘」「## must の中身 (確かめた事実)」「## 投稿する本文」と、codex 版は最後に「## Claude に確かめてほしいこと」)。ファイルの頭に「codex 下書き・未確認」のコメント行が付く
 - **Claude は must の根拠を自分で確かめてから採用する**: コードを読む・テストを回す・live で見る。確かめられない must は採用せず、書き換えるか落とす。should 以下も、投稿する本文に入れるものは自分で見る。`pr-review` skill の結論 (approve してよい条件・重さ・格下げ) は codex の推奨より優先。codex の「推奨 APPROVE」をそのまま使わない
-- exit 0 = 下書きができた / 1 = codex が失敗・時間切れ・usage limit・下書きの形になっていない (ファイルは作らない) / 2 = このマシンの sub_agent が codex ではない・codex か gh が無い / 3 = `pick` が claude (codex の上限か比)。**1・2・3 は今まで通り Claude だけでレビューする** (下書き無しで先へ進む。止まらない)
+- exit 0 は下書き成功、1 は実行失敗、2 は前提不足、3 は選択による停止。主担当を指定している場合、失敗時は理由を報告し、Claude に切り替えない。主担当の指定がなければ失敗時は従来どおり Claude だけでレビューする。
 - 1 回 5〜15 分ほどかかる (既定の打ち切りは 20 分)。複数 PR は並べず 1 件ずつ回す
 - 中身が間違っていた例は note.sh で書き留める (codex の見逃し・誤検知の傾向を、ジョブの記録で測る)
 
 **codex による 2 段目のレビュー** (Claude の tab も含む、PR を作る前。`~/.config/herdr-task/config` が sub_agent=codex のマシンだけ。それ以外では `codex-review.sh` が exit 2 で何もせず、codex の比・上限も出さない。repo は選ばない。社内の private repo でも回す。ただし下の「codex への指示に必ず入れること」を守る):
 
-1. Claude の `/code-review high --fix` を回して直し、テストを通す
-2. `~/.claude/skills/herdr-task/scripts/codex-review.sh [--base <branch>] [<worktree>]` を回す。codex は読み取りだけで、指摘を標準出力に出す (ファイルは変えない。1 回 30 秒〜数分)。**コミット済みの差分だけ**が対象なので、先にコミットしてから回す。exit 2 (codex 無し・コミット済みの差分なし) は飛ばしてよい。exit 1 (codex 失敗・タイムアウト・base が見つからない) は飛ばさず、原因を直すか `--base` を渡して回し直す
-3. 指摘は Claude が 1 件ずつ見て、本物なら直す。誤検知や好みは直さない。直したらテストを回し直す。何を直し何を捨てたかを PR 本文か `task-report.sh` の報告に 1 行で書く (後で A の効果を測るため)
+1. 主担当の指定がない場合のみ、先に Claude の `/code-review high --fix` を回してテストを通す
+2. コミット後に `~/.claude/skills/herdr-task/scripts/codex-review.sh [--base <branch>] [<worktree>]` で差分を読み取り専用でレビューする。主担当が Codex の場合、未導入（exit 2）でもレビュー未完了として理由を報告する。差分なし、または主担当の指定がなく Codex 未導入の場合のみ省略できる。exit 1 は原因を直して再実行し、上限・判定失敗（exit 3）は未完了として報告する。
+3. 実装担当が指摘を検証し、必要な修正後にテストを再実行する。対応と見送りの理由を報告する。
 4. 同じ指摘で 2 周しない。codex のレビューは PR につき 1 回
 
-**サブの tab のレビュー** (コミット / PR 前の `/code-review high --fix` は Claude の機能なので、Claude の目を必ず 1 回通す):
+**主担当の指定がない場合のサブの tab のレビュー**
 
 1. codex の tab: codex 自身の `/review` で直させてから PR を作らせる
 2. コーディネーターが同じ tab を分けて Claude を一時的に起動し、`/code-review high --fix` を回す。終わったら閉じる:
 
    ```bash
-   eval "$(~/.claude/skills/herdr-task/scripts/review-pane.sh open "$PANE_ID" "$TASK-<tab label>")"   # => REVIEW_PANE_ID
+   result="$(~/.claude/skills/herdr-task/scripts/review-pane.sh open "$PANE_ID" "$TASK-<tab label>")" || exit 1
+   eval "$result"
    ~/.claude/skills/herdr-task/scripts/send-instruction.sh "$REVIEW_PANE_ID" "/code-review high --fix"
    # 終わったら (read-pane.sh で確かめる) 直した分の commit + push もその Claude に頼み、閉じる
    ~/.claude/skills/herdr-task/scripts/review-pane.sh close "$REVIEW_PANE_ID"
@@ -422,21 +436,21 @@ agy への指示に必ず入れること:
 
 - 止めるのを受け入れる前に、止まる手順・依存とその根拠・代わりの手・並行できる作業・再開の条件を task-report.sh で master に渡して。合意した作業のうち依存しないものは続けて。元の ACTIONS.md の編集は herdr-task スキルの「作業を止める前に」の節に従い、master が確かめた人間の判断にだけ番号の後ろに 🚧 を付け、返事が来たか解決したら外して。この報告のルールを各 repo の担当にも渡して。ふつうの CI や時間の決まった待ちは対象外。
 
-- 既存の Claude の repo tab が idle で、渡す作業が prod・秘密・Claude 固有の skill を要さないなら、Claude のまま指示せず herdr-task スキルの switch-agent.sh で codex に起こし直してから指示を送って (作業途中の tab はそのまま。手順は SKILL.md の「既存の Claude の repo tab に新しい実装作業を渡すとき」)。
-- 各 repo の tab を herdr-task スキルの start-agent.sh で起動し (agent は task-add-repo.sh が agent-usage.py pick で決めて TASK.md に記録する。`--agent` を付けるのは prod・秘密に触る作業で claude にするときと、人間が指定したときだけ。使い分けは SKILL.md の「サブの agent」)、send-instruction.sh で指示を出して。進み具合は read-pane.sh で確認して。
+- 主担当の指定がある場合は既存の tab を切り替えず、独立レビューにも主担当を使って。上限到達・判定失敗時は自動起動を止め、理由と再開条件を報告して。指定がない場合は「既存の Claude の repo tab に新しい実装作業を渡すとき」に従って。
+- 各 repo の tab は start-agent.sh で起動し、成功後に send-instruction.sh で指示を出して。本人の明示指定と記録を守り、進み具合は read-pane.sh で確認して。
 - repo をまたぐ決定事項 (インターフェイス、merge 順) と各 tab の状況 (PR、状態) は TASK.md に書いて。
 - 別の repo や issue が必要になったら task-add-repo.sh で足して。
 - [master] が付いたメッセージは master Claude 経由の人間の指示。付いていなければ人間がこの tab で直接話している。
 - メッセージに `(reply <key>)` が付いていたら (人間が yourturn で返した返事)、受け取った時点で herdr-task スキルの reply-state.sh <key> acked を key ごとに呼んで (人間の画面に「受け取った」と表示される)。
 - 人間に確認したいことは、返答の最後に「確認したいこと」として書いて (master が人間に聞く)。
 - 人間の判断・作業が要るものは $HERDR_TASK_DIR/ACTIONS.md に番号付きで保って (tab の右 pane に表示されていて、master も集約する)。形式: 各項目の 1 行目は「- **<状態マーク> <番号> <質問文>**」で、1 行目だけで何を聞かれているか分かるように質問文は「〜してよい?」「A・B・C のどれ?」「(作業) 〜してください」の形にする。背景・選択肢・期限・URL はその下に字下げした箇条書きで書く。状態マークは 🔴 急ぎ / 🟠 今週 / 🟢 時間があるとき / ⏳ 待ち / ✅ 済み。済んだもの・watch で起きたときにもう解決している・状況が変わって意味がなくなった項目は ✅ にして下に移し、前の日より古い ✅ は消す (右 pane はスクロールできない)。番号は振り直さない。
-- PR / issue は ACTIONS.md・TASK.md・返答・報告のどこでも必ず [repo#N](https://github.com/<owner>/<repo>/pull/N) (issue は /issues/N) のフル URL のリンクで書いて。PR #N・repo#N・素の #N だけで書かない (board と ACTIONS の pane で項目番号と紛れずにクリックできるように。素の #N は表示側でリンクにしない)。各 tab の Claude への指示にも同じ 1 行を含めて。
+- PR / issue は ACTIONS.md・TASK.md・返答・報告のどこでも必ず [repo#N](https://github.com/<owner>/<repo>/pull/N) (issue は /issues/N) のフル URL のリンクで書いて。PR #N・repo#N・素の #N だけで書かない (board と ACTIONS の pane で項目番号と紛れずにクリックできるように。素の #N は表示側でリンクにしない)。各 tab の担当への指示にも同じ 1 行を含めて。
 - 返答の最後には、毎回タスク全体の状況を数行で要約して。
 - 承認済みの範囲では節目を報告した後も master の返答を待たず次工程へ進む。新たな判断が必要な部分だけ止める。master に判断を相談する報告だけ本文の先頭に [consult] を付ける。
-- 節目 (tab の PR が merge された、全 tab が終わった、人間の判断が要る、詰まった) では task-report.sh で master に報告して (master の受信箱に入り、master の定期チェックで人間に伝わる)。各 tab の Claude にも、同じ節目で task-report.sh であなたに報告するよう指示に含めて。
+- 節目 (tab の PR が merge された、全 tab が終わった、人間の判断が要る、詰まった) では task-report.sh で master に報告して (master の受信箱に入り、master の定期チェックで人間に伝わる)。各 tab の担当にも、同じ節目で task-report.sh であなたに報告するよう指示に含めて。
 - スコープ外の問題を見つけたら別 issue にして。
-- 気づいたことは herdr-task スキルの note.sh で 1 行書き留めて (選ばずに。memory には書かない)。各 tab の Claude への指示にも同じ 1 行を含めて。
-- PR の CI は workflow run 単位で待たず、herdr-task スキルの wait-pr-checks.sh <owner/repo#N> で job ごとに待って (gh run watch は使わない。Environment Approval 待ちの job があると run が終わらないため)。10 分を超えそうな待ちは watch.d のチェックスクリプトに任せる。各 tab の Claude への指示にも同じ 1 行を含めて。
+- 気づいたことは herdr-task スキルの note.sh で 1 行書き留めて (選ばずに。memory には書かない)。各 tab の担当への指示にも同じ 1 行を含めて。
+- PR の CI は workflow run 単位で待たず、herdr-task スキルの wait-pr-checks.sh <owner/repo#N> で job ごとに待って (gh run watch は使わない。Environment Approval 待ちの job があると run が終わらないため)。10 分を超えそうな待ちは watch.d のチェックスクリプトに任せる。各 tab の担当への指示にも同じ 1 行を含めて。
 ```
 
 #### 各 repo の実装担当への指示

@@ -29,7 +29,7 @@ JSON
 codex_session() { # codex_session <total output> <primary used%> <secondary used%> <reached|null> <resets_at>
   local reached="null"; [ "$4" != null ] && reached="\"$4\""
   cat >"$T/codex/s/rollout-a.jsonl" <<JSON
-{"timestamp":"$T3","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000,"cached_input_tokens":1000,"output_tokens":$1}},"rate_limits":{"primary":{"used_percent":$2,"window_minutes":300,"resets_at":$5},"secondary":{"used_percent":$3,"window_minutes":10080,"resets_at":$5},"plan_type":"team","rate_limit_reached_type":$reached}}}
+{"timestamp":"$T3","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000,"cached_input_tokens":1000,"output_tokens":$1}},"rate_limits":{"primary":{"used_percent":$2,"window_minutes":300,"resets_at":$5},"secondary":{"used_percent":$3,"window_minutes":10080,"resets_at":${6:-$5}},"plan_type":"team","rate_limit_reached_type":$reached}}}
 JSON
 }
 FUTURE=$((NOW + 3600)) PAST=$((NOW - 3600))
@@ -94,6 +94,32 @@ cat >"$T/codex/s/rollout-a.jsonl" <<JSON
 JSON
 run --json status
 check "no window_minutes: windows named by position" $(python3 -c "import json;l=json.load(open('$T/out'))['sub']['limits'];print(0 if l['five_hour'].get('used_percent')==10 and l['weekly'].get('used_percent')==20 else 1)")
+
+printf 'primary_agent=codex\nsub_agent=codex\nsub_share_target=0\n' >"$T/cfg/herdr-task/config"
+codex_session 100 85 95 null $FUTURE
+run pick && has '^codex '
+check "primary ignores share and near limits" $?
+for limit in '100 5 null' '5 100 null' '5 5 primary'; do
+  codex_session 100 $limit $FUTURE
+  ! run pick && [ ! -s "$T/out" ] && grep -q 'limit' "$T/err"
+  check "primary stops at limit: $limit" $?
+done
+codex_session 100 100 100 primary $PAST
+run pick && has '^codex '
+check "primary resumes after reset" $?
+
+codex_session 100 100 5 primary $PAST $FUTURE
+run pick && has '^codex '
+check "primary resumes after the exhausted primary window resets" $?
+codex_session 100 5 100 secondary $FUTURE $PAST
+run pick && has '^codex '
+check "primary resumes after the exhausted secondary window resets" $?
+codex_session 100 5 5 secondary $PAST $FUTURE
+! run pick && grep -q 'secondary' "$T/err"
+check "primary blocks while the exhausted secondary window is live" $?
+echo 'primary_agent=codex' > "$T/cfg/herdr-task/config"
+run pick && has '^claude '
+check "primary requires matching sub agent" $?
 
 # No sub agent (empty config, unknown value, no file): Claude only, codex logs are not read.
 for cfg in '' 'sub_agent=gemini'; do

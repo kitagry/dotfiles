@@ -61,6 +61,7 @@ if [ -n "$(find_task_workspace "$task")" ]; then
   exit 1
 fi
 
+coordinator=$(new_coordinator_agent "$coordinator") || exit 3
 mkdir -p "$dir"
 cat > "$dir/TASK.md" <<EOF
 # $task
@@ -142,12 +143,11 @@ else
 fi
 
 # Save the choice before launch so a retry never picks a different agent.
-coordinator=$(new_coordinator_agent "$coordinator")
 [ -z "$coordinator" ] || set_coordinator_agent "$task" "$coordinator"
 
 # The task tab always has a coordinator: it is who the master Claude (and a
 # human looking at the tab) talks to. stdout is reserved for the eval-able vars.
-if ! "$(dirname "${BASH_SOURCE[0]}")/start-claude-agent.sh" "$pane_id" "$task-task" >&2; then
+if ! HERDR_COORDINATOR_SELECTED="$coordinator" "$(dirname "${BASH_SOURCE[0]}")/start-claude-agent.sh" "$pane_id" "$task-task" >&2; then
   echo "WARN: coordinator did not start; run start-claude-agent.sh $pane_id $task-task" >&2
 elif [ "$(coordinator_agent "$task")" = codex ]; then
   # A codex coordinator has not read SKILL.md: tell it its role (a Claude one gets it from the skill).

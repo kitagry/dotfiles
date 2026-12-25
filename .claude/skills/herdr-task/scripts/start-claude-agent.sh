@@ -2,17 +2,6 @@
 # Starts a tab's agent in an already-open pane and waits until it's idle. Kept so
 # existing allow rules and instructions keep working.
 #
-# - The coordinator (agent name "<task>-task") is Claude, unless <task>/.coordinator-agent says codex
-#   (switch-coordinator.sh writes it); then it starts as codex with the tasks root writable.
-# - Any other tab is an implementer: it goes to start-agent.sh without --agent, so
-#   the agent is the one recorded in TASK.md, else what agent-usage.py pick says
-#   (codex while its share and limits allow). A coordinator that still calls this
-#   script for a repo tab therefore gets the pick too. Claude-only args after `--`
-#   (--model sonnet) are dropped when that is not Claude. --continue of an
-#   unrecorded pane stays Claude (the session is whatever ran there).
-#   For work that must stay on Claude (prod, secrets, a Claude-only skill) call
-#   start-agent.sh --agent claude.
-#
 # Usage: start-claude-agent.sh <pane_id> <agent_name> [--continue] [-- <claude args>...]
 #   Do not pass --mcp-config/--settings after `--` (the fish claude wrapper
 #   injects them; see start-agent.sh).
@@ -49,6 +38,12 @@ case "$2" in
       fi
       cont=()
       for a in "${@:3}"; do [ "$a" = "--" ] && break; [ "$a" = "--continue" ] && cont=(--continue); done
+      if codex_primary; then
+        if [ "${HERDR_COORDINATOR_SELECTED:-}" != codex ]; then
+          pick_agent >/dev/null || exit 3
+        fi
+        if [ "$(coordinator_record "${2%-task}")" != codex ]; then cont=(); fi
+      fi
       exec "$dir/start-agent.sh" "$1" "$2" --agent codex ${cont[@]+"${cont[@]}"} -- --cd "$expected" --disable shell_snapshot --add-dir "$(tasks_root)"
     fi
     exec "$dir/start-agent.sh" "$1" "$2" --agent claude "${@:3}"

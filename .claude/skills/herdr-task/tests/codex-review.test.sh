@@ -47,6 +47,18 @@ check "--base is passed" $(grep -qx 'origin/develop' "$T/args" && echo 0 || echo
 STUB_EXIT=3 PATH="$T/bin:$PATH" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
 check "codex failure: exit 1" $([ $? -eq 1 ] && echo 0 || echo 1)
 
+(
+  export HOME="$T" CODEX_SESSIONS_DIR="$T/sessions" CLAUDE_PROJECTS_DIR="$T/projects"
+  mkdir -p "$CODEX_SESSIONS_DIR"
+  echo primary_agent=codex >> "$T/cfg/herdr-task/config"
+  echo '{"timestamp":"today","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":100,"resets_at":4102444800}}}}' > "$CODEX_SESSIONS_DIR/session.jsonl"
+  : > "$T/args"
+  PATH="$T/bin:$PATH" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
+  [ $? -eq 3 ] && [ ! -s "$T/args" ] && grep -q limit "$T/err"
+)
+check "primary: limit blocks codex review" $?
+printf 'sub_agent=codex\n' >"$T/cfg/herdr-task/config"
+
 # A hung codex is killed by the watchdog.
 mv "$T/bin/codex" "$T/bin/codex.ok"
 printf '#!/usr/bin/env bash\nsleep 30\n' >"$T/bin/codex" && chmod +x "$T/bin/codex"
@@ -66,7 +78,9 @@ PATH="$T/bin:$PATH" bash "$SCRIPT" --base nope "$repo" >"$T/out" 2>"$T/err"
 check "missing base: exit 1" $([ $? -eq 1 ] && echo 0 || echo 1)
 
 # Without codex on PATH the script says so instead of failing obscurely.
-PATH="/usr/bin:/bin" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
+mkdir "$T/no-codex"
+for tool in bash dirname sed tail; do ln -s "$(command -v "$tool")" "$T/no-codex/$tool"; done
+PATH="$T/no-codex" bash "$SCRIPT" "$repo" >"$T/out" 2>"$T/err"
 check "no codex: exit 2" $([ $? -eq 2 ] && echo 0 || echo 1)
 
 # Machines without sub_agent=codex (private Macs): exit 2 and codex is never called.

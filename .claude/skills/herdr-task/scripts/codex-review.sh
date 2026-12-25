@@ -13,7 +13,7 @@
 #
 # Only committed changes are reviewed (commit first). Exit: 0 reviewed (findings,
 # if any, on stdout) / 1 codex failed, timed out or base branch not found /
-# 2 usage, sub_agent is not codex, codex missing or no committed diff
+# 2 usage, sub_agent is not codex, codex missing or no committed diff / 3 picker blocked the review
 set -uo pipefail
 
 base="" timeout_min=15 dir=.
@@ -33,6 +33,8 @@ if [ "$(sub_agent)" != codex ]; then
   echo "skipped: sub_agent is not codex on this machine ($(herdr_task_config))" >&2
   exit 2
 fi
+
+if codex_primary; then pick_agent >/dev/null || exit 3; fi
 
 cd "$dir" || { echo "ERROR: cannot cd to $dir" >&2; exit 2; }
 if ! command -v codex > /dev/null; then

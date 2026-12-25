@@ -81,4 +81,10 @@ echo codex > "$HERDR_TASKS_ROOT/tk/.coordinator-agent"
 bash "$script" tk --agent claude > /dev/null 2>&1
 [ $? -eq 0 ] && [ "$(rec)" = claude ] && grep -q '^agent start tk-task --kind claude --pane p1 -- --continue' "$FAKE_LOG"; check "back to claude (explicit record)" $?
 
+setup idle claude
+echo primary_agent=codex >> "$XDG_CONFIG_HOME/herdr-task/config"
+AGENT_USAGE_NOW=invalid bash "$script" tk >/dev/null 2>&1
+[ $? -ne 0 ] && [ -z "$(rec)" ] && ! grep -q 'send-keys' "$FAKE_LOG"
+check "primary: check picker before switching" $?
+
 exit "$fails"

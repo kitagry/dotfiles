@@ -15,18 +15,22 @@ set -uo pipefail
 usage() { sed -n 2,12p "$0" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 task="$1"; shift
-target=codex
+target=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --agent) [ $# -ge 2 ] || usage; target="$2"; shift 2 ;;
+    --agent) [ $# -ge 2 ] && [ -n "$2" ] || usage; target="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
-case "$target" in codex | claude) ;; *) usage ;; esac
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$script_dir/lib.sh"
 validate_task_name "$task"
+if [ -z "$target" ]; then
+  target=codex
+  if codex_primary; then target=$(pick_agent) || exit 3; fi
+fi
+case "$target" in codex | claude) ;; *) usage ;; esac
 
 pane=$(task_pane "$task")
 if [ -z "$pane" ]; then
@@ -76,7 +80,7 @@ fi
 
 cont=()
 [ "$target" = claude ] && cont=(--continue)
-if ! "$script_dir/start-claude-agent.sh" "$pane" "$name" ${cont[@]+"${cont[@]}"}; then
+if ! HERDR_COORDINATOR_SELECTED="$target" "$script_dir/start-claude-agent.sh" "$pane" "$name" ${cont[@]+"${cont[@]}"}; then
   if [ -n "$(pane_agent "$pane")" ]; then
     echo "ERROR: $target is running in $pane but did not reach idle; the record stays $target. Check the pane" >&2
     exit 1

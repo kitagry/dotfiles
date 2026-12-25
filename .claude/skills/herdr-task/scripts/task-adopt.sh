@@ -38,9 +38,8 @@ done
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 validate_task_name "$task"
 agent_note=""
-# No --agent means auto: agent-usage.py pick. A claude result is not recorded (no note = claude).
 agent=$(resolve_agent "${agent:-auto}") || exit 2
-[ "$agent" = claude ] || agent_note=", agent: $agent"
+if [ "$agent" != claude ] || codex_primary; then agent_note=", agent: $agent"; fi
 # Before anything is changed: TASK.md is edited with htask at the end.
 require_htask || exit 1
 
