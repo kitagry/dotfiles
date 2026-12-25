@@ -1,146 +1,212 @@
 #!/usr/bin/env bash
-# Tests for .githooks/pre-commit. Run: bash .githooks/pre-commit_test.sh
-set -u
+set -euo pipefail
 
 HOOK="$(cd "$(dirname "$0")" && pwd)/pre-commit"
+ROOT=$(mktemp -d)
+trap 'rm -rf "$ROOT"' EXIT
+ROOT=$(cd "$ROOT" && pwd -P)
+export HOME="$ROOT" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_COUNT
+export DOTFILES_DENY_PATTERNS="$ROOT/fixture-rules"
 fails=0
 
-# The developer's own git config (commit.gpgsign, diff.mnemonicPrefix, ...) must not
-# change the outcome; cases that need a setting configure it per repo.
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_CONFIG_NOSYSTEM=1
-
 setup() {
-  WORK=$(mktemp -d)
-  git -C "$WORK" init -q
-  git -C "$WORK" config user.email test@example.com
-  git -C "$WORK" config user.name test
-  mkdir -p "$WORK/.githooks"
-  cp "$HOOK" "$WORK/.githooks/pre-commit"
-  chmod +x "$WORK/.githooks/pre-commit"
-  git -C "$WORK" config core.hooksPath .githooks
-  PATTERNS="$WORK/../deny-patterns-$$"
-  printf '%s\n' '# comment lines are ignored' '' 'acme-corp' 'secret\.example\.com' > "$PATTERNS"
-  export DOTFILES_DENY_PATTERNS="$PATTERNS"
+  work=$(mktemp -d "$ROOT/repo.XXXXXXXX")
+  cd "$work"
+  git init -q
+  git config user.email fixture
+  git config user.name fixture
+  git config core.hooksPath .githooks
+  mkdir .githooks
+  cp "$HOOK" .githooks/pre-commit
+  printf '%s\n' '# ignored' '' 'marker-[0-9]+' > "$DOTFILES_DENY_PATTERNS"
 }
 
-teardown() {
-  rm -rf "$WORK" "$PATTERNS"
+stage() {
+  printf '%s\n' "$1" > "${2:-fixture-file}"
+  git add -- "${2:-fixture-file}"
 }
 
-# commit_ok <description>: expects the commit in $WORK to succeed
-commit_ok() {
-  if git -C "$WORK" commit -q -m test >/dev/null 2>"$WORK/.err"; then
-    echo "ok   - $1"
+check_commit() {
+  local result=pass
+  git commit -qm test > "$ROOT/output" 2>&1 || result=block
+  if [[ $result != "$1" ]] ||
+     { [[ $result == block ]] && ! grep -q '^pre-commit:' "$ROOT/output"; } ||
+     grep -Eiq 'fixture|marker|payload|@|/' "$ROOT/output"; then
+    echo "FAIL - $2"
+    fails=$((fails + 1))
   else
-    echo "FAIL - $1 (commit was blocked)"; cat "$WORK/.err"; fails=$((fails + 1))
+    echo "ok   - $2"
   fi
 }
 
-# commit_blocked <description> <expected text in stderr>
-commit_blocked() {
-  if git -C "$WORK" commit -q -m test >/dev/null 2>"$WORK/.err"; then
-    echo "FAIL - $1 (commit went through)"; fails=$((fails + 1))
-  elif ! grep -qF -- "$2" "$WORK/.err"; then
-    echo "FAIL - $1 (stderr lacks '$2')"; cat "$WORK/.err"; fails=$((fails + 1))
-  else
-    echo "ok   - $1"
-  fi
-}
-
-# --- clean change passes
 setup
-echo "hello world" > "$WORK/a.txt"; git -C "$WORK" add a.txt
-commit_ok "clean change passes"
-teardown
+stage 'ignored marker-x'
+check_commit pass 'comments, blank rules and near misses'
+stage 'payload MARKER-42'
+check_commit block 'case-insensitive expression'
+stage '++ marker-42'
+check_commit block 'content resembling a header'
+stage $'++ x\nmarker-42'
+check_commit block 'line after apparent header'
+printf 'clean\n' > fixture-file
+check_commit block 'unstaged cleanup cannot mask staged content'
+git add fixture-file
+echo marker-42 >> fixture-file
+check_commit pass 'unstaged match'
+git add fixture-file
+git commit -qm seed --no-verify
+stage clean
+check_commit pass 'remove matching line'
 
-# --- added line with a deny pattern is blocked, and the match is reported
-setup
-printf 'line1\nrepo: github.com/Acme-Corp/foo\n' > "$WORK/a.txt"; git -C "$WORK" add a.txt
-commit_blocked "added line matching pattern (case-insensitive) is blocked" "a.txt"
-teardown
-
-# --- regex patterns work
-setup
-echo "url https://secret.example.com/x" > "$WORK/b.txt"; git -C "$WORK" add b.txt
-commit_blocked "regex pattern is blocked" "secret"
-teardown
-
-# --- removing a line that contains a pattern is allowed (that's the cleanup we want)
-setup
-echo "acme-corp" > "$WORK/c.txt"; git -C "$WORK" add c.txt
-git -C "$WORK" commit -q --no-verify -m seed
-: > "$WORK/c.txt"; git -C "$WORK" add c.txt
-commit_ok "deleting a matching line passes"
-teardown
-
-# --- file name matching a pattern is blocked
-setup
-echo "nothing here" > "$WORK/acme-corp-notes.txt"; git -C "$WORK" add acme-corp-notes.txt
-commit_blocked "file name matching pattern is blocked" "acme-corp-notes.txt"
-teardown
-
-# --- unstaged changes are not checked
-setup
-echo "clean" > "$WORK/d.txt"; git -C "$WORK" add d.txt
-echo "acme-corp" >> "$WORK/d.txt"
-commit_ok "unstaged matching change is ignored"
-teardown
-
-# --- missing pattern file: warn but pass
-setup
-rm -f "$PATTERNS"
-echo "acme-corp" > "$WORK/e.txt"; git -C "$WORK" add e.txt
-commit_ok "missing pattern file passes"
-if ! grep -qi "warn" "$WORK/.err"; then echo "FAIL - missing pattern file should warn"; fails=$((fails + 1)); else echo "ok   - missing pattern file warns"; fi
-teardown
-
-# --- an added line starting with "++ " is content, not a header that hides later lines
-setup
-printf '++ x\nacme-corp\n' > "$WORK/g.txt"; git -C "$WORK" add g.txt
-commit_blocked "line after a '++ ' line is still checked" "g.txt:2"
-teardown
-
-# --- quoted file names (non-ASCII with core.quotePath, or a '"' in the name)
-setup
-git -C "$WORK" config core.quotePath true
-echo "acme-corp" > "$WORK/日本語.txt"; git -C "$WORK" add .
-commit_blocked "non-ASCII file name with core.quotePath is checked" "日本語.txt:1"
-teardown
-setup
-echo "acme-corp" > "$WORK/q\"uote.txt"; git -C "$WORK" add .
-commit_blocked "file name with a quote is checked" "q\"uote.txt:1"
-teardown
-
-# --- diff prefix settings don't hide content
-for setting in diff.mnemonicPrefix diff.noprefix; do
+for path in 'fixture-"quote' 'fixture-文字' $'fixture-\nfile'; do
   setup
-  git -C "$WORK" config "$setting" true
-  echo "acme-corp" > "$WORK/h.txt"; git -C "$WORK" add h.txt
-  commit_blocked "$setting does not hide content" "h.txt:1"
-  teardown
+  git config core.quotePath true
+  stage marker-42 "$path"
+  check_commit block 'quoted path'
 done
 
-# --- symlink replaced by a regular file (type change) is checked
-setup
-ln -s target "$WORK/i.txt"; git -C "$WORK" add i.txt
-git -C "$WORK" commit -q --no-verify -m seed
-rm "$WORK/i.txt"; echo "acme-corp" > "$WORK/i.txt"; git -C "$WORK" add i.txt
-commit_blocked "symlink turned into a file is checked" "i.txt:1"
-teardown
+for setting in diff.mnemonicPrefix diff.noprefix; do
+  setup
+  git config "$setting" true
+  stage marker-42
+  check_commit block "$setting"
+done
 
-# --- an invalid regex fails closed instead of letting everything through
 setup
-printf '%s\n' 'acme-(' > "$PATTERNS"
-echo "clean" > "$WORK/j.txt"; git -C "$WORK" add j.txt
-commit_blocked "invalid pattern blocks the commit" "invalid pattern"
-teardown
+ln -s target fixture-file
+git add fixture-file
+git commit -qm seed
+unlink fixture-file
+stage marker-42
+check_commit block 'type change'
 
-# --- --no-verify bypasses
 setup
-echo "acme-corp" > "$WORK/f.txt"; git -C "$WORK" add f.txt
-if git -C "$WORK" commit -q --no-verify -m test >/dev/null 2>&1; then echo "ok   - --no-verify bypasses"; else echo "FAIL - --no-verify bypasses"; fails=$((fails + 1)); fi
-teardown
+stage clean marker-42
+check_commit block 'new path'
+setup
+stage clean
+git commit -qm seed
+git mv fixture-file marker-42
+check_commit block 'rename destination'
+git mv marker-42 safe
+check_commit pass 'safe rename'
 
-if [ "$fails" -gt 0 ]; then echo "$fails test(s) failed"; exit 1; fi
-echo "all tests passed"
+setup
+printf '  # ignored\r\n\r\nmarker-[0-9]+$\r\n' > "$DOTFILES_DENY_PATTERNS"
+stage clean
+check_commit pass 'CRLF rules allow clean changes'
+stage marker-42
+check_commit block 'CRLF rules preserve end anchors'
+
+for rules in '' $'  # ignored\n  ' 'marker-('; do
+  setup
+  printf '%s\n' "$rules" > "$DOTFILES_DENY_PATTERNS"
+  stage clean
+  check_commit block 'empty or invalid rules'
+done
+setup
+stage clean
+printf 'marker\0broken\n' > "$DOTFILES_DENY_PATTERNS"
+check_commit block 'binary rules'
+printf 'marker\n' > "$DOTFILES_DENY_PATTERNS"
+mv "$DOTFILES_DENY_PATTERNS" "$ROOT/backup"
+check_commit block 'missing rules'
+mkdir "$DOTFILES_DENY_PATTERNS"
+check_commit block 'non-file rules'
+rmdir "$DOTFILES_DENY_PATTERNS"
+mv "$ROOT/backup" "$DOTFILES_DENY_PATTERNS"
+chmod 000 "$DOTFILES_DENY_PATTERNS"
+if [[ ! -r $DOTFILES_DENY_PATTERNS ]]; then
+  check_commit block 'unreadable rules'
+fi
+chmod 600 "$DOTFILES_DENY_PATTERNS"
+
+setup
+stage "password = \${INPUT}"
+check_commit pass 'variable reference'
+value=payload123456
+stage "password = \"$value\""
+check_commit block 'literal credential'
+kind=RSA
+stage "-----BEGIN $kind PRIVATE KEY-----"
+check_commit block 'private key header'
+stage clean
+stage clean .env.sample
+check_commit pass 'sample file'
+stage clean .env
+check_commit block 'local environment file'
+
+setup
+stage 'name@variable'
+check_commit pass 'incomplete address'
+stage "use \$HOME/config and ~/config"
+check_commit pass 'portable paths'
+address=$(printf 'fixture@%s.%s' 'x' 'zz')
+stage "contact <$address>"
+check_commit block 'email in content'
+setup
+stage clean "$address"
+check_commit block 'email in path'
+for base in home Users; do
+  setup
+  stage "root=/${base}/fixture/config"
+  check_commit block 'absolute home path'
+done
+
+setup
+base=Users
+stage "C:\\$base\\fixture\\config"
+check_commit block 'absolute home path with backslashes'
+
+setup
+git config diff.fixture.textconv false
+stage 'fixture-file diff=fixture' .gitattributes
+git config diff.external false
+git config color.diff always
+git config diff.algorithm histogram
+git config diff.context 8
+git config diff.interHunkContext 8
+git config diff.relative true
+stage clean
+check_commit pass 'custom diff settings'
+stage marker-42
+check_commit block 'custom diff settings with match'
+git config diff.orderFile "$ROOT/fixture-missing"
+stage safe
+check_commit block 'failed diff with sensitive diagnostic'
+
+setup
+printf 'a\0b' > fixture-file
+git add fixture-file
+check_commit block 'binary addition'
+git commit -qm seed --no-verify
+git config diff.renames false
+git mv fixture-file safe
+check_commit pass 'unchanged binary rename'
+git rm -q safe
+check_commit pass 'binary deletion'
+
+setup
+git add .githooks/pre-commit
+git commit -qm seed
+git worktree add -q --detach "$ROOT/linked"
+cd "$ROOT/linked"
+unset DOTFILES_DENY_PATTERNS
+mkdir -p "$HOME/.config/git"
+printf 'marker-[0-9]+\n' > "$HOME/.config/git/dotfiles-deny-patterns"
+stage marker-42
+check_commit block 'linked worktree with default rules'
+stage clean
+check_commit pass 'linked worktree with clean content'
+
+echo payload > "$ROOT/output"
+if GIT_INDEX_FILE="$ROOT/output" "$HOOK" > "$ROOT/log" 2>&1 ||
+   ! grep -Fxq "pre-commit: Could not inspect staged changes." "$ROOT/log" ||
+   grep -Eq "fixture|payload|/" "$ROOT/log"; then
+  echo 'FAIL - failed inspection'
+  fails=$((fails + 1))
+fi
+
+if ((fails)); then echo "$fails test(s) failed"; exit 1; fi
+echo 'all tests passed'
