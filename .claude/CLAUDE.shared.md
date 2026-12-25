@@ -8,6 +8,7 @@
 
 ## 振る舞い (Claude Code)
 - SendFeedback ツールは使わない
+- 大きなデータを作る実験・テスト (cross join、性質テストの nightly profile など) を手で回すときは、`systemd-run --user --scope -p MemoryMax=4G -- <コマンド>` か `ulimit -v` でメモリ上限を付ける。行数が掛け算で増えるものは、まず小さいサイズで見積もる (ミニPC が OOM になると k3s と master も止まる)
 
 ## コード知識
 プロジェクトの知識は `CLAUDE.local.md` に記録。定期的に見直して古い情報を削除。
