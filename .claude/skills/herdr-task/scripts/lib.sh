@@ -37,13 +37,17 @@ herdr_task_config() {
   printf '%s/herdr-task/config' "${XDG_CONFIG_HOME:-$HOME/.config}"
 }
 
-# Prints the machine's sub agent (sub_agent=codex|agy in herdr_task_config).
-# Prints nothing when it is not set; validating the value is resolve_agent's job.
-sub_agent() {
+agent_setting() {
   local f
   f=$(herdr_task_config)
   [ -f "$f" ] || return 0
-  sed -n 's/^[[:space:]]*sub_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p" "$f" | tail -1
+}
+
+sub_agent() { agent_setting sub_agent; }
+
+codex_primary() {
+  [ "$(agent_setting primary_agent)" = codex ] && [ "$(sub_agent)" = codex ]
 }
 
 # agy keeps the folders it trusts in its own settings file, one entry per
@@ -141,12 +145,17 @@ agy_untrust_path() { # <path>
     || echo "WARN: could not remove $1 from agy's trustedWorkspaces ($(agy_settings_file))" >&2
 }
 
-# The agent a new tab should start with by default: what agent-usage.py pick says (it weighs the
-# Claude / sub agent usage share and the sub agent's limits). Prints the agent; the reason goes
-# to stderr. Any failure (no python3, a crash) means claude, which is always available.
 pick_agent() {
-  local out
-  out=$("$(dirname "${BASH_SOURCE[0]}")/agent-usage.py" pick 2>/dev/null) || out=""
+  local out picker
+  picker="$(dirname "${BASH_SOURCE[0]}")/agent-usage.py"
+  if codex_primary; then
+    if ! out=$("$picker" pick) || [ "${out%% *}" != codex ]; then
+      echo "ERROR: agent-usage.py pick did not select primary codex; stopping" >&2
+      return 3
+    fi
+  else
+    out=$("$picker" pick 2>/dev/null) || out=""
+  fi
   case "${out%% *}" in
     # agy cannot push or do destructive things, so only the coordinator picks it, for work that
     # does not need that (articles, research); it is never the default of an implementer tab.
@@ -156,23 +165,23 @@ pick_agent() {
   esac
 }
 
-# The agent recorded in a TASK.md line: "agent: <name>" inside the first parenthesised group
-# ("(branch: ..., base: ..., agent: codex)"), not in the status text the coordinator appends
-# after it. A line without it is a claude tab.
-agent_of_line() { # <line>
+agent_of_line() {
   if [[ "$1" =~ \(([^()]*)\) ]]; then
     case ", ${BASH_REMATCH[1]}," in
-      *", agent: codex,"*) printf 'codex'; return 0 ;;
-      *", agent: agy,"*) printf 'agy'; return 0 ;;
+      *", agent: codex,"*) printf 'codex'; return ;;
+      *", agent: agy,"*) printf 'agy'; return ;;
+      *", agent: claude,"*) printf 'claude'; return ;;
     esac
   fi
-  printf 'claude'
+  if ! codex_primary; then
+    printf 'claude'
+  elif [[ "$1" =~ ^[^\(]*\([^\)]*\)[[:space:]]+\(agent:[[:space:]]+(agy|claude|codex)\) ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  else
+    printf 'legacy'
+  fi
 }
 
-# The agent recorded for the tab whose worktree is <cwd>: "agent: <name>" in its line of the task's
-# TASK.md (task-add-repo.sh / task-adopt.sh write it; a line without it is a claude tab). Prints
-# nothing when <cwd> is not a recorded worktree. The task directory itself (the coordinator's cwd)
-# is claude. An adopted directory (outside the tasks root) is found by its path in the TASK.md lines.
 recorded_agent() { # <cwd>
   local cwd="${1%/}" root rel task dir_label line label f
   [ -n "$cwd" ] || return 0
@@ -181,7 +190,10 @@ recorded_agent() { # <cwd>
     "$root"/*)
       rel=${cwd#"$root"/}
       task=${rel%%/*}
-      if [ "$rel" = "$task" ]; then printf 'claude'; return 0; fi
+      if [ "$rel" = "$task" ]; then
+        if codex_primary; then coordinator_record "$task"; else printf 'claude'; fi
+        return 0
+      fi
       dir_label=${rel#*/}
       dir_label=${dir_label%%/*}
       [ -f "$root/$task/TASK.md" ] || return 0
@@ -216,7 +228,7 @@ recorded_agent() { # <cwd>
 resolve_agent() { # <agent>
   local a="$1"
   if [ "$a" = auto ]; then
-    a=$(pick_agent)
+    a=$(pick_agent) || return 3
   fi
   if [ "$a" = sub ]; then
     a=$(sub_agent)
@@ -468,15 +480,9 @@ pane_agent() {
   herdr agent list | jq -c --arg p "$1" '.result.agents[] | select(.pane_id == $p)' | head -1
 }
 
-# Only task creation may consult live usage. A legacy task without a record
-# must keep its machine default when restored.
-new_coordinator_agent() { # [explicit agent]
-  local f mode
+new_coordinator_agent() {
   if [ -n "${1:-}" ]; then printf '%s' "$1"; return; fi
-  f=$(herdr_task_config)
-  [ -f "$f" ] || return 0
-  mode=$(sed -n 's/^[[:space:]]*new_coordinator_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1)
-  if [ "$mode" = pick ] && [ "$(sub_agent)" = codex ]; then
+  if codex_primary || { [ "$(agent_setting new_coordinator_agent)" = pick ] && [ "$(sub_agent)" = codex ]; }; then
     pick_agent
   fi
 }
@@ -499,33 +505,36 @@ tidy_slot_id() {
   fi
 }
 
-# The machine's default coordinator agent: codex when herdr_task_config says coordinator_agent=codex
-# and sub_agent=codex (codex is installed for this machine), else claude.
-coordinator_default() {
-  local f v
-  f=$(herdr_task_config)
-  [ -f "$f" ] || { echo claude; return; }
-  v=$(sed -n 's/^[[:space:]]*coordinator_agent[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tail -1)
-  if [ "$v" = codex ] && [ "$(sub_agent)" = codex ]; then echo codex; else echo claude; fi
-}
-
-# The agent that runs a task's coordinator: what <tasks_root>/<task>/.coordinator-agent says
-# (codex or claude, machine-local, not in git), else the machine's default.
-coordinator_agent() { # <task>
+coordinator_record() {
   local f v=""
   f="$(tasks_root)/$1/.coordinator-agent"
   [ -f "$f" ] && v=$(tr -d '[:space:]' < "$f")
   case "$v" in
-    # A codex record is honoured only where codex is the machine's sub agent.
-    codex) if [ "$(sub_agent)" = codex ]; then echo codex; else echo claude; fi ;;
-    claude) echo claude ;;
-    *) coordinator_default ;;
+    codex|claude) printf '%s' "$v" ;;
   esac
+}
+
+coordinator_agent() {
+  local agent
+  agent=$(coordinator_record "$1")
+  if [ -z "$agent" ]; then
+    if codex_primary; then echo codex; return; fi
+    agent=$(agent_setting coordinator_agent)
+  fi
+  if [ "$agent" = codex ] && [ "$(sub_agent)" = codex ]; then echo codex; else echo claude; fi
 }
 
 # The instruction that tells a codex coordinator its role (it has not read SKILL.md and has no
 # Claude-side hooks).
 coordinator_role_prompt() { # <task>
+  if codex_primary; then
+    printf '%s' \
+      "[master] タスク $1 のコーディネーターです。herdr-task の SKILL.md と TASK.md・ACTIONS.md・notes/ を読み、現状を3行で task-report.sh で master に報告する。返答・記録・報告は日本語。" \
+      "集計や許可済みの prod 読み取りは repo tab に委譲する。必要なら start-agent.sh で起動し、send-instruction.sh で依頼する。prod 書き込み・ログイン・秘密読み出しは禁止と必ず伝える。" \
+      "明示指定と記録を守り、独立レビューにも Codex を使う。上限・判定失敗・専用機能の不足は自動で切り替えず理由を報告する。" \
+      "監視は watch.d、予約は schedule-wake.sh を使う。承認済みの作業は節目の報告後も返答を待たず進める。master への依頼は人間の判断・作業とタスク間の調整だけ。判断の相談だけ冒頭に [consult] を付ける。"
+    return
+  fi
   printf '%s' "[master] あなたはタスク $1 のコーディネーター (codex)。まず ~/.claude/skills/herdr-task/SKILL.md のコーディネーターの節と、この task の TASK.md・ACTIONS.md・notes/ を読んで状態をつかむ。人間・master への返答、ACTIONS.md、報告は日本語。prod 書き込み・prod ログイン・秘密読み出しはしない (人間がやる)。/loop・CronCreate・ScheduleWakeup は使えない: 外の変化を待つ見張りは watch.d の check スクリプトに置き、1 回限りの予約は schedule-wake.sh を使う。prod の読み取り・集計や Claude 固有の skill / MCP が要る作業は master に頼まず、この task の repo tab (agent は agent-usage.py pick。start-agent.sh を --agent なしで。Claude 固有のものだけ --agent claude) に send-instruction.sh で回す (prod の読み取りは人間がこの task で OK していれば codex でよい。書き込み・ログイン・秘密の読み出しは禁止と指示に入れる)。master に頼むのは人間の判断・作業とタスクをまたぐことだけ。承認済みの範囲では節目を報告した後も master の返答を待たず次工程へ進む。新たな判断が必要な部分だけ止める。master に判断を相談する報告だけ本文の先頭に [consult] を付ける。読み終えたら現状 3 行を task-report.sh で master に報告する"
 }
 
@@ -605,9 +614,6 @@ pane_org_dialog() { # <pane>
   printf '%s\n' "$screen" | grep -qiE '^[^[:alnum:]]*This session belongs to another organization'
 }
 
-# Writes "agent: <agent>" into the TASK.md line of the tab whose worktree is <cwd> (inside the
-# first parenthesised group, replacing an earlier "agent: ..."; claude removes it). Mirrors
-# recorded_agent's lookup. Fails (nothing written) when the tab has no line.
 set_recorded_agent() { # <cwd> <claude|codex|agy>
   local cwd="${1%/}" agent="$2" root rel task dir_label f tmp line label done_=0 hit
   root=$(tasks_root)
@@ -638,8 +644,10 @@ set_recorded_agent() { # <cwd> <claude|codex|agy>
     fi
     if [ "$hit" -eq 1 ] && [[ "$line" =~ ^([^\(]*\([^\)]*)\)(.*)$ ]]; then
       local inner=${BASH_REMATCH[1]} rest=${BASH_REMATCH[2]}
-      inner=$(printf '%s' "$inner" | sed -E 's/, agent: (codex|agy)//')
-      [ "$agent" = claude ] || inner="$inner, agent: $agent"
+      inner=$(printf '%s' "$inner" | sed -E 's/, agent: (codex|agy|claude)//')
+      if [ "$agent" != legacy ] && { [ "$agent" != claude ] || codex_primary; }; then
+        inner="$inner, agent: $agent"
+      fi
       line="$inner)$rest"
       done_=1
     fi

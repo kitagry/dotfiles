@@ -15,9 +15,9 @@ agy:    ~/.gemini/antigravity-cli/conversation_summaries.db keeps no token count
 usage:
   agent-usage.py [status] [--days 3] [--json]   both totals, the sub agent's share (and limits)
   agent-usage.py brief [--days 3]               one line, for periodic checks and summaries
-  agent-usage.py pick [--days 3]                prints "claude" or the sub agent and why (exit 0)
+  agent-usage.py pick [--days 3]                prints the agent and reason, or exits 3 at the primary Codex limit
 
-pick decides the default agent of a new implementer tab, in this order:
+When both agent settings select Codex, only an exhausted limit blocks Codex. Otherwise:
   1. no sub agent (not codex / agy)                      -> claude
   2. codex reached its limit (a window not yet reset)    -> claude
   3. a codex limit window is >= 80% used                 -> claude
@@ -169,7 +169,10 @@ def codex_usage(since: float) -> dict:
             primary = window_state(w, at)
     # reached_type is only meaningful while one of the windows is still running.
     reached = rl.get("rate_limit_reached_type")
-    live = any(w and (w.get("resets_at") or 0) > at for w in (rl.get("primary"), rl.get("secondary")))
+    windows = (rl.get("primary"), rl.get("secondary"))
+    if reached in ("primary", "secondary") and config_value("primary_agent") == "codex":
+        windows = (rl.get(reached),)
+    live = any(w and (w.get("resets_at") or 0) > at for w in windows)
     t["limits"] = {
         "known": bool(newest_limits),
         "as_of": newest_ts,
@@ -264,13 +267,17 @@ def pick(d: dict) -> tuple:
     if not name:
         return "claude", "this machine has no sub agent (sub_agent is not codex or agy)"
     if name == "codex":
+        primary = config_value("primary_agent") == "codex"
+        fallback = None if primary else "claude"
         lim = d["sub"]["limits"]
         if lim["reached"]:
-            return "claude", f"codex reached its limit ({lim['reached']})"
+            return fallback, f"codex reached its limit ({lim['reached']})"
         for window in ("five_hour", "weekly"):
             used = (lim[window] or {}).get("used_percent", 0)
-            if used >= LIMIT_NEAR:
-                return "claude", f"codex {window} limit is {used:.0f}% used"
+            if used >= (100 if primary else LIMIT_NEAR):
+                return fallback, f"codex {window} limit is {used:.0f}% used"
+        if primary:
+            return "codex", "primary_agent=codex"
     share, target = d["sub_share_percent"], d["target_percent"]
     if share >= target:
         return "claude", f"{name} share {share}% >= target {target:g}%"
@@ -303,6 +310,9 @@ def main() -> int:
     d = gather(a.days)
     if a.cmd == "pick":
         agent, why = pick(d)
+        if agent is None:
+            print(f"blocked: {why}", file=sys.stderr)
+            return 3
         print(f"{agent}  ({why})")
         return 0
     if a.json:
@@ -325,7 +335,8 @@ def main() -> int:
             print(f"  codex:  out {k(x['out'])} in {k(x['in'])} cache_read {k(x['cache_read'])} sessions {x['sessions']}")
         elif name == "agy":
             print(f"  agy:    steps {x['steps']} conversations {x['conversations']}")
-        print(f"  default for a new tab: {pick(d)[0]} ({pick(d)[1]})")
+        agent, why = pick(d)
+        print(f"  default for a new tab: {agent or 'blocked'} ({why})")
     return 0
 
 

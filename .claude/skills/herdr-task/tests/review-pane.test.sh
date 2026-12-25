@@ -63,4 +63,15 @@ setup
 bash "$script" open p2 > /dev/null 2>&1
 [ $? -eq 2 ]; check "usage: exit 2" $?
 
+setup
+export XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$XDG_CONFIG_HOME/herdr-task"
+printf 'primary_agent=codex\nsub_agent=codex\n' > "$XDG_CONFIG_HOME/herdr-task/config"
+bash "$script" open p2 t1-repo >/dev/null 2>&1
+grep -q 'agent start t1-repo-review --kind codex' "$FAKE_HERDR_LOG"
+check "primary review uses codex" $?
+: > "$FAKE_HERDR_LOG"
+! AGENT_USAGE_NOW=bad bash "$script" open p2 t1-repo >/dev/null 2>&1 && [ ! -s "$FAKE_HERDR_LOG" ]
+check "picker failure before split" $?
+
 exit "$fails"

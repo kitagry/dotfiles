@@ -115,4 +115,14 @@ bash "$script" o/r seven --out "$out" > /dev/null 2>&1
 bash "$script" o/r 7 > /dev/null 2>&1
 [ $? -eq 2 ]; check "no --out: exit 2" $?
 
+setup
+echo primary_agent=codex >> "$XDG_CONFIG_HOME/herdr-task/config"
+err=$(AGENT_USAGE_NOW=invalid bash "$script" o/r 7 --out "$out" 2>&1)
+[ $? -eq 3 ] && [ ! -s "$FAKE_LOG" ] && [[ "$err" == *pick* && "$err" != *Claude* ]]
+check "primary: picker failure stops without Claude fallback" $?
+
+bash "$script" o/r 7 --out "$out" >/dev/null 2>&1 &&
+  grep -q '担当者に確かめてほしいこと' "$FAKE_LOG" && ! grep -q 'Claude に確かめてほしいこと' "$FAKE_LOG"
+check "primary: draft asks the reviewer to verify" $?
+
 exit "$fails"

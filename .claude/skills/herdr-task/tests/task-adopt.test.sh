@@ -77,4 +77,12 @@ setup
 bash "$script" t1 "$tmp/work" --agent foo > /dev/null 2>&1
 [ $? -eq 2 ]; check "bad agent: exit 2" $?
 
+setup
+export XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$XDG_CONFIG_HOME/herdr-task"
+printf 'primary_agent=codex\nsub_agent=codex\n' > "$XDG_CONFIG_HOME/herdr-task/config"
+bash "$script" t1 "$tmp/work" --agent claude >/dev/null 2>&1
+grep -q ', agent: claude)$' "$HERDR_TASKS_ROOT/t1/TASK.md"
+check "primary: preserve adopted claude" $?
+
 exit "$fails"

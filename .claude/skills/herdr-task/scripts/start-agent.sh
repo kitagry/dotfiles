@@ -4,13 +4,6 @@
 #
 # Usage: start-agent.sh <pane_id> <agent_name> [--agent claude|codex|agy|sub|auto] [--continue] [-- <agent args>...]
 #   <agent_name> must be session-wide unique; use "<task>-<tab label>".
-#   --agent    which agent to run. Default: the agent recorded for this pane's worktree in
-#              the task's TASK.md ("agent: ..."; none recorded = claude), else "auto": what
-#              agent-usage.py pick says (claude, or this machine's sub agent while its
-#              share and limits allow). Pass --agent claude for work that must not go to
-#              codex (prod, secrets) and for the coordinator. "sub" is this machine's
-#              sub agent, sub_agent=codex|agy in ~/.config/herdr-task/config
-#              (machine-local, not in dotfiles); exits 2 when it is not set.
 #   --continue resumes the latest session of the pane's cwd (claude --continue,
 #              codex resume --last, agy -c).
 #   Everything after `--` is passed through to the agent as-is.
@@ -86,7 +79,16 @@ done
 if [ -z "$agent" ]; then
   pane_cwd=$(herdr pane get "$pane_id" 2>/dev/null | jq -r '.result.pane.cwd // empty' 2>/dev/null || true)
   agent=$(recorded_agent "$pane_cwd")
-  if [ -n "$agent" ]; then
+  if codex_primary; then
+    if [ -z "$pane_cwd" ]; then
+      echo "ERROR: cannot determine the agent without the cwd of pane $pane_id" >&2
+      exit 1
+    fi
+    case "$agent" in
+      legacy|"") agent=auto; use_continue=0 ;;
+      codex) pick_agent >/dev/null || exit 3 ;;
+    esac
+  elif [ -n "$agent" ]; then
     echo "agent: $agent  (recorded in TASK.md for $pane_cwd)" >&2
   elif [ -z "$pane_cwd" ]; then
     # The lookup failed: do not hand a recorded tab (or the coordinator) to a new pick.
@@ -98,6 +100,8 @@ if [ -z "$agent" ]; then
   else
     agent=auto
   fi
+elif [ "$agent" = auto ] && codex_primary; then
+  use_continue=0
 fi
 agent=$(resolve_agent "$agent") || exit 2
 # start-claude-agent.sh runs implementer tabs through here with the pick; its args are Claude's.
@@ -106,7 +110,11 @@ if [ "$agent" != claude ] && [ "${HERDR_CLAUDE_ARGS_ONLY:-}" = 1 ] && [ ${#extra
   extra_args=()
 fi
 if [ "$agent" != claude ]; then
-  echo "NOTE: $agent tab. Put in its instruction: no prod writes / prod logins / secret reads (Claude's auto-mode denies do not apply). Work that needs those or a Claude-only skill: start it with --agent claude" >&2
+  if codex_primary; then
+    echo "NOTE: $agent tab. Include no prod writes / prod logins / secret reads. Report blockers without switching agents." >&2
+  else
+    echo "NOTE: $agent tab. Put in its instruction: no prod writes / prod logins / secret reads (Claude's auto-mode denies do not apply). Work that needs those or a Claude-only skill: start it with --agent claude" >&2
+  fi
 fi
 
 has_arg() { # <pattern>... ; succeeds if any extra arg matches one of the patterns

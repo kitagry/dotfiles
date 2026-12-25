@@ -159,4 +159,9 @@ out=$(bash "$script" t1 "$tmp/repo" --base main 2>/dev/null)
 grep -qx "AGENT=claude" <<< "$out"; check "auto: agy is never picked by default" $?
 unset CLAUDE_PROJECTS_DIR CODEX_SESSIONS_DIR
 
+auto_setup sub_agent=codex primary_agent=codex
+bash "$script" t1 "$tmp/repo" --base main --agent claude >/dev/null 2>&1
+repo_line | grep -q ', agent: claude)$'
+check "primary: preserve explicit claude" $?
+
 exit "$fails"

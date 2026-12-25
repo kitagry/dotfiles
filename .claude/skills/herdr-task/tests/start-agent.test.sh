@@ -324,4 +324,52 @@ mkdir -p "$HERDR_TASKS_ROOT/tk"; echo codex > "$HERDR_TASKS_ROOT/tk/.coordinator
 FAKE_PANE_CWD="$HERDR_TASKS_ROOT/tk" bash "$scripts/start-claude-agent.sh" p1 tk-task > /dev/null 2>&1
 [[ "$(started)" == *"--kind claude"* ]]; check "coordinator: codex record without sub_agent=codex -> claude" $?
 
+pick_setup sub_agent=codex primary_agent=codex sub_share_target=0
+dir="$HERDR_TASKS_ROOT/tk"
+mkdir -p "$dir/repo"
+restore_tab() {
+  : > "$FAKE_HERDR_LOG"
+  FAKE_PANE_CWD="$1" bash "$scripts/$2.sh" p1 "$3" --continue > /dev/null 2>&1
+}
+for entry in start-agent start-claude-agent; do
+  printf '%s\n' '- `repo`: path (branch: x, base: y)' > "$dir/TASK.md"
+  for cwd in "$dir/repo" "$tmp/unknown"; do
+    restore_tab "$cwd" "$entry" tk-repo
+    [[ "$(started)" == *"--kind codex"* && "$(started)" != *resume* ]]
+    check "$entry: fresh codex for $cwd" $?
+  done
+  restore_tab "$dir" "$entry" tk-task
+  [[ "$(started)" == *"--kind codex"* && "$(started)" != *resume* ]]
+  check "$entry: fresh legacy coordinator" $?
+  for kind in agy claude codex; do
+    printf '%s\n' "- \`repo\`: path (branch: x, base: y, agent: $kind)" > "$dir/TASK.md"
+    restore_tab "$dir/repo" "$entry" tk-repo
+    [[ "$(started)" == *"--kind $kind"* ]] && { [ "$kind" != codex ] || [[ "$(started)" == *"resume --last"* ]]; }
+    check "$entry: recorded $kind" $?
+  done
+  echo '- `repo`: path (branch: x, base: y ) (agent: agy)' > "$dir/TASK.md"
+  restore_tab "$dir/repo" "$entry" tk-repo
+  [[ "$(started)" == *"--kind agy"* ]]
+  check "$entry: separate agy annotation" $?
+done
+echo '- `repo`: path (branch: x, base: y) waiting (agent: agy)' > "$dir/TASK.md"
+restore_tab "$dir/repo" start-agent tk-repo
+[[ "$(started)" == *"--kind codex"* && "$(started)" != *resume* ]]
+check "primary ignores annotations in status text" $?
+echo codex > "$dir/.coordinator-agent"
+restore_tab "$dir" start-claude-agent tk-task
+[[ "$(started)" == *"resume --last"* && "$(started)" == *"--add-dir $HERDR_TASKS_ROOT"* ]]
+check "primary resumes recorded coordinator" $?
+export AGENT_USAGE_NOW=invalid
+echo '- `repo`: path (branch: x, base: y)' > "$dir/TASK.md"
+for cwd in "$dir/repo" "$tmp/unknown"; do
+  ! restore_tab "$cwd" start-agent tk-repo && [ -z "$(started)" ]
+  check "picker failure blocks $cwd" $?
+done
+! restore_tab "$dir" start-claude-agent tk-task && [ -z "$(started)" ]
+check "picker failure blocks coordinator" $?
+echo claude > "$dir/.coordinator-agent"
+restore_tab "$dir" start-claude-agent tk-task && [[ "$(started)" == *"--kind claude"* ]]
+check "explicit coordinator bypasses picker" $?
+
 exit "$fails"

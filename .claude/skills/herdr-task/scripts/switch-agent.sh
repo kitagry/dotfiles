@@ -102,7 +102,11 @@ if ! "$script_dir/start-agent.sh" "$pane" "$name" --agent "$agent" ${extra[@]+--
     exit 1
   fi
   restore
-  echo "ERROR: $agent did not start in $pane; the pane is at a shell now. Start it with start-agent.sh --agent claude --continue" >&2
+  if codex_primary; then
+    echo "ERROR: $agent did not start in $pane; report the failure before retrying" >&2
+  else
+    echo "ERROR: $agent did not start in $pane; the pane is at a shell now. Start it with start-agent.sh --agent claude --continue" >&2
+  fi
   exit 1
 fi
 echo "switched: $name claude -> $agent (recorded in TASK.md). Send the complete instruction now (the conversation did not carry over)"
