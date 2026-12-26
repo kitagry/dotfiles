@@ -106,12 +106,12 @@ PR のレビューや CI のように「外で変わるもの」を待つとき�
 - 登録は `watch.d/` にスクリプトを置くだけ。タスクを閉じるとディレクトリごと `_archive` に移るので、登録も自動で消える
 - 全タスク共通のチェックは skill の `scripts/watch.common.d/*.sh` に置く。各タスクで watch.d より先に走り、cwd・環境変数・timeout・ログの扱いは watch.d と同じ。メッセージとログでは `common/<名前>` と出る (タスクの watch.d と同じ名前でも区別でき、両方走る)。状態は `$WATCH_STATE_DIR` = `~/tasks/<task>/watch.state/common/` に分かれる。今あるのは `actions-lint.sh` (ACTIONS.md を `htask actions lint` し、前回から増えた違反の行番号と参照だけを出す。初回は覚えるだけで何も出さない) と `pr-status.sh` (PR の状態。下の「PR の見張りは watch.d に書かない」)
 - **終わった tab・タスクの片付けは人が思い出さなくても回る** (1 日 3 回、9:30・13:30・17:30 JST。逃したら次の watch で実行、該当なしは無出力)。(1) `watch.common.d/tidy-tabs.sh`: `merged-check.sh` が OK・dirty なし・PR が merged/closed の worktree (tab の無いものも) があるとき、そのタスクのコーディネーターを起こす。コーディネーターは自分で `task-remove-repo.sh <task> <name>` で外す (聞き返さない)。まだ要るものは `notes/keep-tabs` に `<name><TAB><メッセージの署名 (括弧はあってもなくても可)><TAB><理由>` を足せば、commit か PR の状態が変わるまで出ない。agent が作業中・予約 (`wake-schedule.tsv`) ありのタスクは起こさない。(2) `archive-candidates.sh` (watch-tick.sh の最後): 未完了 ACTIONS が 0 件 (nothing left / ⏳ だけ) か 1 件 (返事 1 つで閉じられる)・worktree なし・予約なし・作業中でないタスクを master の受信箱に 1 行で出す。master が見て `task-close.sh` で閉じる。ACTIONS.md が変わらない限り 7 日は再掲しない。`<tasks_root>/.archive-keep` (`<task><TAB><署名 (括弧はあってもなくても可)><TAB><理由>`) で外せる。常駐の always-on は対象外
-- 二重起動は `~/tasks/.watch.lock/` (mkdir ロック。クラッシュ後の古いロックは回収する)、各チェックは 60 秒 (`WATCH_TIMEOUT`) で打ち切る。終了コードが 0 でない・タイムアウトしたチェックの出力は転送せず `~/tasks/.watch.log` に書く (上限 `WATCH_LOG_MAX_LINES`、既定 500 行)
+- 二重起動は `~/tasks/.watch.lock/` (mkdir ロック。クラッシュ後の古いロックは回収する)、各チェックの制限時間は `WATCH_TIMEOUT` 秒 (未設定・不正値・負数・範囲超過は 60 秒、明示的に `0` を指定した場合のみ無制限)。終了コードが 0 でない・タイムアウトしたチェックの出力は転送せず `~/tasks/.watch.log` に書く (上限 `WATCH_LOG_MAX_LINES`、既定 500 行)
 - `~/tasks/.watch-last` に最後に完走した時刻が入る。止めたいときは `touch ~/tasks/.watch-disabled` (消せば再開)
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/install-watch.sh      # 登録 (再実行で更新。PATH が変わったときも)
-~/.claude/skills/herdr-task/scripts/uninstall-watch.sh    # 解除
+~/.claude/skills/herdr-task/scripts/uninstall-watch.sh    # 引数なしで解除。引数があると設定を変えずに usage を表示して exit 2
 ```
 
 - OS で分岐する (`WATCH_SCHEDULER=launchd|systemd` で上書きできる)。どちらも実行したシェルの PATH を焼き込むので、`gh` / `jq` / `herdr` が見えるシェルから実行する

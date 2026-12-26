@@ -253,6 +253,22 @@ export WATCH_SCHEDULER=launchd
 bash "$install" --no-load > /dev/null 2>&1
 [ -f "$LAUNCH_AGENTS_DIR/com.herdr-task.watch.plist" ] && [ ! -s "$FAKE_LAUNCHCTL_LOG" ]; check "install --no-load: no launchctl" $?
 
+for scheduler in launchd systemd; do
+  setup
+  export WATCH_SCHEDULER="$scheduler"
+  bash "$install" --no-load > /dev/null || exit 1
+  config="$LAUNCH_AGENTS_DIR"
+  [ "$scheduler" = systemd ] && config="$XDG_CONFIG_HOME"
+  cp -R "$config" "$tmp/before" || exit 1
+  bash "$uninstall" --no-load > "$tmp/out" 2> "$tmp/err"
+  code=$?
+  [[ $code == 2 && ! -s "$tmp/out" ]] && grep -q '^usage: .*/uninstall-watch.sh$' "$tmp/err"
+  check "$scheduler: uninstall rejects arguments with usage and exit 2" $?
+  [[ ! -s "$FAKE_LAUNCHCTL_LOG" && ! -s "$FAKE_SYSTEMCTL_LOG" ]] &&
+    diff -qr "$tmp/before" "$config"
+  check "$scheduler: invalid uninstall leaves scheduler and files untouched" $?
+done
+
 # 15. uninstall-watch.sh unloads and removes the plist; a second run is fine.
 setup
 export WATCH_SCHEDULER=launchd
