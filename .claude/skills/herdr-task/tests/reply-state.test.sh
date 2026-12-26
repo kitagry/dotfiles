@@ -30,7 +30,8 @@ setup
 bash "$script" "$key" relayed
 check "relayed: exit 0" $?
 line=$(cat "$status")
-[[ "$line" =~ ^$key$'\t'relayed$'\t'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$ ]]
+prefix="$key"$'\trelayed\t'
+[[ "$line" =~ ^$prefix[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
 check "relayed: line is <key>\\t<state>\\t<RFC3339> (got: $line)" $?
 
 # 2. Events are appended, never rewritten.

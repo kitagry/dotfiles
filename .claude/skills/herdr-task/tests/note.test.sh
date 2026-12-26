@@ -122,6 +122,8 @@ fi
 setup
 mkdir -p "$tmp/cwd/it's: {x}"
 (cd "$tmp/cwd/it's: {x}" && bash "$script" "x") > /dev/null 2>&1
+grep -Fq "tab: 'it''s: {x}'" "$notes"
+check "quoting: doubles single quotes even without yq" $?
 if [ "$have_yq" = 1 ]; then
   [ "$(attrs x | jq -r .tab)" = "it's: {x}" ]; check "quoting: special chars round-trip" $?
 fi
