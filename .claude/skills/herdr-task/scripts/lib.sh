@@ -6,31 +6,6 @@ tasks_root() {
   printf '%s' "${HERDR_TASKS_ROOT:-$HOME/tasks}"
 }
 
-# Which scheduler install-watch.sh / uninstall-watch.sh drive: launchd on
-# macOS, systemd elsewhere. WATCH_SCHEDULER overrides it so tests can exercise
-# either branch on any OS.
-watch_scheduler() {
-  local s="${WATCH_SCHEDULER:-}"
-  if [ -z "$s" ]; then
-    case "$(uname -s)" in
-      Darwin) s=launchd ;;
-      *) s=systemd ;;
-    esac
-  fi
-  case "$s" in
-    launchd|systemd) printf '%s' "$s" ;;
-    *) echo "ERROR: WATCH_SCHEDULER must be launchd or systemd (got: $s)" >&2; return 1 ;;
-  esac
-}
-
-# Job names shared by install-watch.sh and uninstall-watch.sh.
-WATCH_LAUNCHD_LABEL=com.herdr-task.watch
-WATCH_SYSTEMD_UNIT=herdr-task-watch
-
-systemd_user_unit_dir() {
-  printf '%s/systemd/user' "${XDG_CONFIG_HOME:-$HOME/.config}"
-}
-
 # Machine-local settings, outside dotfiles: which sub agent this machine has
 # (codex at work, agy at home) differs per machine.
 herdr_task_config() {
@@ -249,8 +224,7 @@ resolve_agent() { # <agent>
 
 # Oldest htask the scripts work with. htask only ever adds commands and flags,
 # so a newer one is fine (design: release htask first, then change the skill).
-# 0.5.0 brings `htask taskmd`, which edits TASK.md for the task-* scripts.
-HTASK_MIN_VERSION=0.5.0
+HTASK_MIN_VERSION=0.6.0
 # The lint hook and the watch's lint check skip an older htask instead of
 # stopping, so they keep their own, lower floor: 0.4.3 is the first that
 # reports items without an ID, which the hook explains how to fix.
@@ -292,6 +266,12 @@ require_htask() {
   echo "  Run: mise up github:kitagry/htask" >&2
   echo "  Within 24 hours of a release, mise's minimum_release_age holds it back; then run: mise install github:kitagry/htask@$HTASK_MIN_VERSION" >&2
   return 1
+}
+
+exec_htask() {
+  require_htask
+  export HERDR_TASK_SCRIPTS_DIR="$script_dir"
+  exec htask "$@"
 }
 
 task_dir() {

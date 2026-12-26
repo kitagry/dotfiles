@@ -148,7 +148,7 @@ archived=$(find "$HERDR_TASKS_ROOT/_archive" -name TASK.md)
 # 5. task-close when `htask taskmd close` fails: nothing is closed, removed, or archived,
 #    since a half-archived task can only be fixed by hand.
 setup
-fake_htask 0.5.0
+fake_htask 0.6.0
 bash "$scripts/task-close.sh" t1 --force > /dev/null 2>&1
 [ $? -eq 1 ]; check "close fails: exit 1" $?
 ! grep -q '^workspace close' "$FAKE_HERDR_LOG"; check "close fails: workspace kept" $?
@@ -162,7 +162,7 @@ cmp -s "$tmp/TASK.md.orig" "$HERDR_TASKS_ROOT/t1/TASK.md"; check "close fails: T
 #    exists), and the search for a free one would never end. The watchdog turns
 #    that hang into a failure; macOS has no `timeout`.
 setup
-fake_htask 0.5.0
+fake_htask 0.6.0
 bash "$scripts/task-add-repo.sh" t1 "$tmp/repo" > /dev/null 2>&1 &
 pid=$!
 (sleep 20 && kill "$pid") > /dev/null 2>&1 &

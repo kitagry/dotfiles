@@ -128,11 +128,18 @@ check "disabled: exit 0" $?
 
 # 7. A hanging check is killed after the timeout and does not block the others.
 setup
-add_check t1 hang 'sleep 30'
+add_check t1 hang '
+(trap "" TERM; exec sleep 30) &
+echo $! > "$HERDR_TASK_DIR/child.pid"
+wait'
 add_check t1 ok 'echo still-works'
 start=$SECONDS
 WATCH_TIMEOUT=1 bash "$tick" > /dev/null 2>&1
 [ $((SECONDS - start)) -lt 15 ]; check "timeout: returns promptly" $?
+child=$(cat "$HERDR_TASKS_ROOT/t1/child.pid")
+state=$(ps -o stat= -p "$child" 2>/dev/null)
+[ -n "$child" ] && [[ -z "$state" || "$state" == *Z* ]]
+check "timeout: even a descendant ignoring TERM has stopped" $?
 grep -q 'still-works' "$FAKE_ASK_LOG"; check "timeout: other check still reported" $?
 
 # 7b. A timeout is logged as 124, and a check killed by a signal is a failure too.
@@ -246,6 +253,22 @@ export WATCH_SCHEDULER=launchd
 bash "$install" --no-load > /dev/null 2>&1
 [ -f "$LAUNCH_AGENTS_DIR/com.herdr-task.watch.plist" ] && [ ! -s "$FAKE_LAUNCHCTL_LOG" ]; check "install --no-load: no launchctl" $?
 
+for scheduler in launchd systemd; do
+  setup
+  export WATCH_SCHEDULER="$scheduler"
+  bash "$install" --no-load > /dev/null || exit 1
+  config="$LAUNCH_AGENTS_DIR"
+  [ "$scheduler" = systemd ] && config="$XDG_CONFIG_HOME"
+  cp -R "$config" "$tmp/before" || exit 1
+  bash "$uninstall" --no-load > "$tmp/out" 2> "$tmp/err"
+  code=$?
+  [[ $code == 2 && ! -s "$tmp/out" ]] && grep -q '^usage: .*/uninstall-watch.sh$' "$tmp/err"
+  check "$scheduler: uninstall rejects arguments with usage and exit 2" $?
+  [[ ! -s "$FAKE_LAUNCHCTL_LOG" && ! -s "$FAKE_SYSTEMCTL_LOG" ]] &&
+    diff -qr "$tmp/before" "$config"
+  check "$scheduler: invalid uninstall leaves scheduler and files untouched" $?
+done
+
 # 15. uninstall-watch.sh unloads and removes the plist; a second run is fine.
 setup
 export WATCH_SCHEDULER=launchd
@@ -312,5 +335,15 @@ check "systemd uninstall: idempotent" $?
 setup
 WATCH_SCHEDULER=cron bash "$install" --no-load > /dev/null 2>&1
 [ $? -ne 0 ]; check "install: unknown scheduler rejected" $?
+
+setup
+mkdir -p "$tmp/scripts dir/watch.common.d" "$HERDR_TASKS_ROOT/t1"
+cp "$tick" "$here/../scripts/lib.sh" "$tmp/scripts dir/"
+cp "$WATCH_TASK_ASK" "$tmp/scripts dir/task-ask.sh"
+unset WATCH_TASK_ASK WATCH_COMMON_DIR
+echo 'echo adjacent' > "$tmp/scripts dir/watch.common.d/check.sh"
+(cd "$tmp" && HERDR_TASK_SCRIPTS_DIR=wrong bash "scripts dir/watch-tick.sh") &&
+  grep -Fxq 't1|[watch] adjacent|--no-wait' "$FAKE_ASK_LOG"
+check "relative invocation finds common checks and task-ask beside the script" $?
 
 exit "$fails"

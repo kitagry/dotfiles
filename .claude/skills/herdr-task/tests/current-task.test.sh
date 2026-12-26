@@ -30,6 +30,7 @@ case "$1 $2" in
   "tab list") echo '{"result":{"tabs":[{"tab_id":"w1:t1","label":"task"},{"tab_id":"w1:t2","label":"dotfiles"}]}}' ;;
   "pane list") echo '{"result":{"panes":[{"pane_id":"w1:p1","tab_id":"w1:t1","label":"","agent":"claude"},{"pane_id":"w1:p3","tab_id":"w1:t2","label":""}]}}' ;;
   "agent list") if [ -n "${FAKE_AGENTS:-}" ]; then echo "$FAKE_AGENTS"; exit; fi; echo '{"result":{"agents":[{"pane_id":"w1:p1","agent_status":"working"}]}}' ;;
+  "pane read") printf '%s\n' "${FAKE_SCREEN:-}" ;;
   "agent prompt") printf '%s\n' "$*" >> "$FAKE_HERDR_LOG" ;;
   *) echo "fake herdr: unexpected $*" >&2; exit 1 ;;
 esac
@@ -96,6 +97,29 @@ err=$(HERDR_WORKSPACE_ID=w2 HERDR_PANE_ID=w2:p1 bash "$scripts/task-report.sh" "
 [ $? -ne 0 ]; check "report, no task: fails" $?
 grep -q 'not inside a task pane' <<< "$err"; check "report, no task: says why" $?
 [ ! -s "$FAKE_HERDR_LOG" ] && [ ! -e "$HERDR_TASKS_ROOT/.inbox" ]; check "report, no task: nothing sent" $?
+
+setup
+export HERDR_WORKSPACE_ID=w1 HERDR_PANE_ID=w1:p3
+export FAKE_AGENTS='{"result":{"agents":[{"pane_id":"w1:p1","agent_status":"blocked"}]}}'
+bash "$scripts/task-report.sh" blocked 2>/dev/null
+code=$?
+[[ $code == 4 && ! -s "$FAKE_HERDR_LOG" && ! -e "$HERDR_TASKS_ROOT/.inbox" ]]
+check "blocked: exit 4 without delivery" $?
+
+for state in working idle; do
+  setup
+  export HERDR_WORKSPACE_ID=w1 HERDR_PANE_ID=w1:p3
+  export FAKE_AGENTS='{"result":{"agents":[{"pane_id":"w1:p1","agent_status":"'"$state"'"}]}}'
+  FAKE_SCREEN="│ This session belongs to another organization" bash "$scripts/task-report.sh" $'one\ntwo' 2>/dev/null &&
+    [ ! -s "$FAKE_HERDR_LOG" ] && [ "$(wc -l < "$HERDR_TASKS_ROOT/.inbox")" -eq 1 ] &&
+    grep -Fq $'\tt1\t[dotfiles] one two' "$HERDR_TASKS_ROOT/.inbox"
+  check "$state: organization dialog sends one flattened report to the inbox only" $?
+  if [ "$state" = idle ]; then
+    bash "$scripts/task-report.sh" "follow up" &&
+      grep -Fxq 'agent prompt w1:p1 [dotfiles] follow up --wait --until working --timeout 20000' "$FAKE_HERDR_LOG"
+    check "idle: wait for the coordinator to start working" $?
+  fi
+done
 
 # A restored shell can carry another pane's entire environment.
 setup

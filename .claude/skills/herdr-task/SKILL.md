@@ -32,7 +32,7 @@ allowed-tools: Bash(~/.claude/skills/herdr-task/scripts/task-create.sh:*), Bash(
 ```
 
 - active なタスクは日付なしの `~/tasks/<task>/` に置く (タスク名を workspace の label や `HERDR_TASK_DIR` にそのまま使うため)。日付で分けるのは溜まっていく archive だけ
-- 全 tab の shell に `HERDR_TASK` / `HERDR_TASK_DIR` が入る。herdr が session を復元すると pane から消えるので、そのときは workspace の label から補う (fish の `conf.d/herdr-task.fish` が shell の起動時に `scripts/task-env.sh` で、task-report.sh / note.sh は `lib.sh` の `current_task` で)
+- 全 tab の shell に `HERDR_TASK` / `HERDR_TASK_DIR` が入る。herdr が session を復元すると pane から消えるので、そのときは workspace の label から補う (fish の `conf.d/herdr-task.fish` が shell の起動時に `scripts/task-env.sh` で、task-report.sh / note.sh は htask で)
 - **ACTIONS.md**: 人間はチャットを全部は追えないので、人間に返事や作業を求めるものは ACTIONS.md に番号付きで保ち、tab "task" の右 pane に常に表示しておく。形式は、1 項目 = 1 行目が `- **<状態マーク> <番号> <質問文>**` で、背景・選択肢・期限・URL はその下に字下げした箇条書き。1 行目だけで何を聞かれているか分かるように、質問文は「〜してよい?」「A・B・C のどれ?」「(作業) 〜してください」の形にする。PR / issue は必ず `[repo#N](https://github.com/<owner>/<repo>/pull/N)` (issue は `/issues/N`) のフル URL のリンクで書き、`PR #N`・`repo#N`・素の `#N` だけで書かない (board と ACTIONS の pane で項目番号と紛れずにクリックできるように。素の `#N` は表示側で推測してリンクにしない)。状態マークは 🔴 急ぎ / 🟠 今週 / 🟢 時間があるとき / ⏳ 待ち / ✅ 済み。人間は「1 OK」「2 A」のように番号で返事する。番号は振り直さない (返事がずれるため)。右 pane はスクロールできず、pane の高さを超えた分は下が切れるので、未完了のものを上に置き、済んだもの・watch で起きたときにもう解決している・状況が変わって意味がなくなった項目は ✅ にして下に移し、前の日より古い ✅ は消す
 - ACTIONS.md (各タスクのものと `~/tasks/.master-actions.md`) を Edit / Write すると、PostToolUse hook (`scripts/actions-lint-hook.sh` が `htask actions lint` を呼ぶ) がリンクになっていない PR / issue の参照を返すので、その場で直す。未完了の項目に ID (番号) が無いときも返す (yourturn の `R` で返事できないため)。htask が無い・古いマシンでは何もしない (古いときは `mise up github:kitagry/htask` の案内だけ出る)。**ACTIONS.md は Edit / Write で編集する** (Bash の `sed -i` や heredoc だと hook が走らず、30 分後の watch の共通チェックまで気づけない)
 
@@ -106,12 +106,12 @@ PR のレビューや CI のように「外で変わるもの」を待つとき�
 - 登録は `watch.d/` にスクリプトを置くだけ。タスクを閉じるとディレクトリごと `_archive` に移るので、登録も自動で消える
 - 全タスク共通のチェックは skill の `scripts/watch.common.d/*.sh` に置く。各タスクで watch.d より先に走り、cwd・環境変数・timeout・ログの扱いは watch.d と同じ。メッセージとログでは `common/<名前>` と出る (タスクの watch.d と同じ名前でも区別でき、両方走る)。状態は `$WATCH_STATE_DIR` = `~/tasks/<task>/watch.state/common/` に分かれる。今あるのは `actions-lint.sh` (ACTIONS.md を `htask actions lint` し、前回から増えた違反の行番号と参照だけを出す。初回は覚えるだけで何も出さない) と `pr-status.sh` (PR の状態。下の「PR の見張りは watch.d に書かない」)
 - **終わった tab・タスクの片付けは人が思い出さなくても回る** (1 日 3 回、9:30・13:30・17:30 JST。逃したら次の watch で実行、該当なしは無出力)。(1) `watch.common.d/tidy-tabs.sh`: `merged-check.sh` が OK・dirty なし・PR が merged/closed の worktree (tab の無いものも) があるとき、そのタスクのコーディネーターを起こす。コーディネーターは自分で `task-remove-repo.sh <task> <name>` で外す (聞き返さない)。まだ要るものは `notes/keep-tabs` に `<name><TAB><メッセージの署名 (括弧はあってもなくても可)><TAB><理由>` を足せば、commit か PR の状態が変わるまで出ない。agent が作業中・予約 (`wake-schedule.tsv`) ありのタスクは起こさない。(2) `archive-candidates.sh` (watch-tick.sh の最後): 未完了 ACTIONS が 0 件 (nothing left / ⏳ だけ) か 1 件 (返事 1 つで閉じられる)・worktree なし・予約なし・作業中でないタスクを master の受信箱に 1 行で出す。master が見て `task-close.sh` で閉じる。ACTIONS.md が変わらない限り 7 日は再掲しない。`<tasks_root>/.archive-keep` (`<task><TAB><署名 (括弧はあってもなくても可)><TAB><理由>`) で外せる。常駐の always-on は対象外
-- 二重起動は `~/tasks/.watch.lock/` (mkdir ロック。クラッシュ後の古いロックは回収する)、各チェックは 60 秒 (`WATCH_TIMEOUT`) で打ち切る。終了コードが 0 でない・タイムアウトしたチェックの出力は転送せず `~/tasks/.watch.log` に書く (上限 `WATCH_LOG_MAX_LINES`、既定 500 行)
+- 二重起動は `~/tasks/.watch.lock/` (mkdir ロック。クラッシュ後の古いロックは回収する)、各チェックの制限時間は `WATCH_TIMEOUT` 秒 (未設定・不正値・負数・範囲超過は 60 秒、明示的に `0` を指定した場合のみ無制限)。終了コードが 0 でない・タイムアウトしたチェックの出力は転送せず `~/tasks/.watch.log` に書く (上限 `WATCH_LOG_MAX_LINES`、既定 500 行)
 - `~/tasks/.watch-last` に最後に完走した時刻が入る。止めたいときは `touch ~/tasks/.watch-disabled` (消せば再開)
 
 ```bash
 ~/.claude/skills/herdr-task/scripts/install-watch.sh      # 登録 (再実行で更新。PATH が変わったときも)
-~/.claude/skills/herdr-task/scripts/uninstall-watch.sh    # 解除
+~/.claude/skills/herdr-task/scripts/uninstall-watch.sh    # 引数なしで解除。引数があると設定を変えずに usage を表示して exit 2
 ```
 
 - OS で分岐する (`WATCH_SCHEDULER=launchd|systemd` で上書きできる)。どちらも実行したシェルの PATH を焼き込むので、`gh` / `jq` / `herdr` が見えるシェルから実行する
@@ -176,7 +176,7 @@ printf '%s\n' "$now" > "$STATE"
 
 - claude と、そのマシンのサブの agent (下の「サブの agent」) の分だけ入れる。claude は使い捨ての HOME に install して hook 本体だけ `~/.claude/hooks` にコピーする。`herdr integration install claude` をそのまま実行しない (dotfiles の `~/.claude/settings.json` に絶対パスの SessionStart hook を足し、二重に走る)。新しい版が settings.json に無い hook を求めたら、足す中身を出して止まるので、dotfiles の settings.json に `$HOME` の形で足す
 
-`htask` (herdr-task の Go のコマンド。dotfiles の mise config に入っている) が必須。`task-add-repo.sh` / `task-adopt.sh` / `task-remove-repo.sh` / `task-close.sh` は TASK.md を `htask taskmd` で書き換えるので、htask が無い・`lib.sh` の `HTASK_MIN_VERSION` より古いと何もせずに止まって案内を出す。`mise up github:kitagry/htask` で入れる (release から 24 時間は mise の minimum_release_age で入らないので、そのときは `mise install github:kitagry/htask@<版>`)。
+TASK.md の編集、watch の実行・登録・解除、`note.sh`、`reply-state.sh`、`task-report.sh` には `lib.sh` の `HTASK_MIN_VERSION` 以上の htask が必要。入口は従来のスクリプトを使う。watch は登録時の PATH を使うので、更新後の htask がその PATH から見つからない場合は `install-watch.sh` で再登録する。htask は `mise up github:kitagry/htask` で入れる (release から 24 時間は mise の minimum_release_age で入らないので、そのときは `mise install github:kitagry/htask@<版>`)。
 
 ACTIONS.md の右 pane (`scripts/actions-view.sh`) は `yourturn` (ACTIONS.md の TUI ビューア。dotfiles の mise config に入っている) があればそれを起動する。項目を開く・リンクを開く・`R` で返事する、ができる。`R` の返事は yourturn に同梱の `contrib/herdr/yourturn-reply.sh` (yourturn の実体の隣にある) に渡される。対応版では `YOURTURN_HERDR_MODE=coordinator` が既定。集約画面・各タスク画面ともタスク宛ては担当に直接届き、受信箱には同じ reply key で送信済みの控えが残る。控えは転送しない。集約画面の master 自身の M 項目は受信箱のみ。失敗時は二重送信を避け、自動再送せず配送状況を確認する。明示したモードや独自コマンド、未対応版の経路は変えない。返事のコマンドは `--reply-cmd` ではなく環境変数 `YOURTURN_REPLY_CMD` で渡す (v0.1.0 は知らないフラグで落ちるが、環境変数は無視するのでバージョンを見なくてよい)。自分で `YOURTURN_REPLY_CMD` を設定していればそちらが使われる。v0.2.0 より前の yourturn や同梱スクリプトが見つからないときは `R` だけ使えない。`[interval]` は yourturn では使わない (ファイルの変更で描き直す)。
 
