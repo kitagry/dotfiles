@@ -49,7 +49,7 @@ def check_items(items):
     pending = []
     for line in items:
         match = ITEM.fullmatch(line)
-        if not match:
+        if not match or "<!--" in line:
             raise ValueError("invalid milestone row")
         mark, key, text = match.groups()
         if key in graph:
