@@ -3,8 +3,13 @@ set -euo pipefail
 scripts=$(cd "$(dirname "$0")/../scripts" && pwd)
 tmp=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
+htask=$(command -v htask)
+if [ "$(basename "$(readlink -f "$htask")")" = mise ]; then
+  htask=$(mise which htask)
+fi
 export HOME="$tmp" HERDR_TASKS_ROOT="$tmp/tasks" PATH="$tmp/bin:$PATH"
 mkdir -p "$tmp/bin" "$HERDR_TASKS_ROOT"
+ln -s "$htask" "$tmp/bin/htask"
 cat > "$tmp/bin/herdr" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$HOME/calls"
@@ -59,6 +64,8 @@ fixture nodesc '- [x] M1 (after:M2)\n- [x] M2 test'
 fixture compact '- [x] M1 ship (after:M2,M3)\n- [x] M2 test\n- [x] M3 build'
 fixture comma '- [x] M1 ship (after: M2,M3)\n- [x] M2 test\n- [x] M3 build'
 fixture gap '- [x] M1 ship (after:  M2)\n- [x] M2 test'
+fixture decorated "- [ ] M1 build"
+printf "## Goal\nShip\n## Milestones <!-- plan -->\n- [ ] M1 build\n" > decorated/TASK.md
 touch -t 202001010000 */*.md
 out=$(TIDY_NOW='2026-12-22 0935' bash "$scripts/archive-candidates.sh")
 [[ "$out" == *'valid ['* ]]
@@ -74,6 +81,7 @@ for dir in */; do
   cp "$dir/TASK.md" "$tmp/original"
   for flag in '' --force; do
     if bash "$scripts/task-close.sh" "$task" ${flag:+"$flag"} > "$tmp/log" 2>&1 ||
+       ! grep -q "Cannot close task" "$tmp/log" ||
        ! cmp -s "$dir/TASK.md" "$tmp/original" || [ -s "$HOME/calls" ] || [ -e _archive/*/*-"$task" ]; then
       echo "FAIL close $task $flag"
       fails=$((fails+1))

@@ -4,6 +4,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 HEADING = re.compile(r" {0,3}##\s+(.+?)(?:\s+#+)?")
+MILESTONES = re.compile(r"^\s*##[ \t]*Milestones\b", re.M)
 ID = r"M[1-9][0-9]*"
 ITEM = re.compile(rf"- \[([ xX])\] ({ID}) (\S.*)")
 AFTER = re.compile(rf" \(after: ({ID}(?:, {ID})*)\)$")
@@ -28,12 +29,14 @@ def lines(content):
 def sections(path):
     result = {"Goal": [], "Milestones": []}
     content = path.read_text(encoding="utf-8-sig")
-    headings = (HEADING.fullmatch(row.rstrip()) for row in content.splitlines())
-    if not any(m and m[1] == "Milestones" for m in headings):
+    if not MILESTONES.search(content):
         return result
     current = None
     for line in lines(content):
-        if match := HEADING.fullmatch(line):
+        match = HEADING.fullmatch(line)
+        if MILESTONES.match(line) and (not match or match[1] != "Milestones"):
+            raise ValueError("invalid Milestones heading")
+        if match:
             name = match[1]
             current = None
             if name in result:
