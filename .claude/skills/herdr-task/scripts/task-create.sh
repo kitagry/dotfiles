@@ -69,6 +69,9 @@ created: $(date +%F)
 
 ## Goal
 
+## Milestones
+<!-- - [ ] M1 Describe the completion criterion -->
+
 ## Repos
 <!-- task-add-repo.sh appends here -->
 
@@ -85,7 +88,7 @@ EOF
 cat > "$dir/ACTIONS.md" <<EOF
 # $task 要対応 (コーディネーターが更新)
 
-各項目: - **<🔴/🟠/🟢/⏳/✅> <番号> <〜してよい? / A・B・C のどれ? / (作業) 〜してください>**
+各項目: - **<🔴/🟠/🟢/⏳/✅> <番号> [M1] <〜してよい? / A・B・C のどれ? / (作業) 〜してください>**
 その下に字下げして背景・選択肢・期限・URL。返事は「1 OK」「2 A」のように番号で。
 
 (現在なし)

@@ -39,10 +39,14 @@ for dir in "$root"/*/; do
   # A monitoring task (own watch.d checks) is not finished, and a task touched in the last day may be new.
   ls "$dir"/watch.d/*.sh > /dev/null 2>&1 && continue
   [ -z "$(find "$dir/ACTIONS.md" "$dir/TASK.md" -mmin -1440 2> /dev/null)" ] || continue
-  open=$(grep -cE '^- \*\*(🔴|🟠|🟢)' "$dir/ACTIONS.md")
-  wait=$(grep -cE '^- \*\*⏳' "$dir/ACTIONS.md")
-  [ "$open" -le 1 ] || continue
-  if [ "$open" -eq 1 ]; then bucket=onereply; elif [ "$wait" -gt 0 ]; then bucket=waiting; else bucket=nothing; fi
+  state=$(python3 "$script_dir/check-milestones.py" "$dir" 2>/dev/null) || continue
+  bucket=nothing
+  if [ "$state" = legacy ]; then
+    open=$(grep -cE '^- \*\*(🔴|🟠|🟢)' "$dir/ACTIONS.md")
+    wait=$(grep -cE '^- \*\*⏳' "$dir/ACTIONS.md")
+    [ "$open" -le 1 ] || continue
+    if [ "$open" -eq 1 ]; then bucket=onereply; elif [ "$wait" -gt 0 ]; then bucket=waiting; fi
+  fi
   # Cheap checks done; the worktree and agent checks are slower.
   pane=$(task_pane "$task" 2> /dev/null || true)
   if [ -n "$pane" ]; then
