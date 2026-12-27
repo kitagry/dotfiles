@@ -42,6 +42,9 @@ GitHub の public repository に残すものは、基本すべて英語で書く
 - 例外: 自分たちの agent が読む文書 (SKILL.md・CLAUDE.md・AGENTS.md など) で既存のファイルが日本語なら、足す文もそのファイルの言語に合わせる。commit message・PR / issue の本文・コードコメント・README などは public なら今どおり英語
 - 人間 (自分) とのやり取りの言語はこのルールとは関係ない (会話は日本語のまま)
 
+### 公開前に個人や利用環境を推測できる情報がないか確認する
+すべての public repository で、個人・利用環境・ドメインを推測できる情報は公開しない。投稿前にコード・例・テスト・パス・ログ・commit メッセージ・PR 本文・コメントを目視で点検し、断片の組み合わせにも注意する。環境固有の設定はバージョン管理外に置く。検査結果に一致値や機微なパスを残さない。
+
 ### PR / commit に agent のセッションリンク・署名を入れない
 PR / MR の本文と commit message に agent のセッションへのリンク (Claude Code の `claude.ai/code/session_...` など) と `Claude-Session:` のような trailer を入れない。理由: squash merge すると commit message に残る。goccy/wasmify のメンテナから消してほしいと依頼された。
 - agent の署名・生成元の行も入れない: `🤖 Generated with [Claude Code](...)` や、Claude 以外の agent が付ける同じような「〜で生成した」の行 (2026-12-13 人間の決まり)
