@@ -4,7 +4,6 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 HEADING = re.compile(r" {0,3}##\s+(.+?)(?:\s+#+)?")
-NUMBER = r"(?:[a-z0-9][a-z0-9._-]*#)?(?:[A-Z]+-?)?[0-9]+[a-z]?"
 ID = r"M[1-9][0-9]*"
 ITEM = re.compile(rf"- \[([ xX])\] ({ID}) (\S.*)")
 AFTER = re.compile(rf" \(after: ({ID}(?:, {ID})*)\)$")
@@ -59,7 +58,7 @@ def check_items(items):
         if suffix := AFTER.search(text):
             deps = suffix[1].split(", ")
             text = text[:suffix.start()]
-        if not text.strip() or re.search(r"\(\s*after\b", text, re.I):
+        if not text.strip() or re.search(r"\(\s*after", text, re.I):
             raise ValueError(f"invalid description or dependencies for {key}")
         if len(set(deps)) != len(deps):
             raise ValueError(f"duplicate dependency for {key}")
@@ -94,7 +93,7 @@ def check(directory):
         line = line.lstrip()
         if re.match(r"-\s*\*\*\s*[🔴🟠🟢⏳]", line):
             raise ValueError("unfinished ACTION")
-        if re.match(rf"-\s*\*\*✅\s+{NUMBER}\s+", line):
+        if re.match(r"-\s*\*\*\s*✅", line):
             for key in re.findall(r"\[(M[0-9]+)\]", line):
                 if key not in ids:
                     raise ValueError(f"unknown milestone {key} in completed ACTION")
