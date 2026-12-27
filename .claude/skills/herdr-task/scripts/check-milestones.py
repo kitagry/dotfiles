@@ -3,30 +3,38 @@ import sys
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
+HEADING = re.compile(r" {0,3}##\s+(.+?)(?:\s+#+)?")
 NUMBER = r"(?:[a-z0-9][a-z0-9._-]*#)?(?:[A-Z]+-?)?[0-9]+[a-z]?"
 ID = r"M[1-9][0-9]*"
 ITEM = re.compile(rf"- \[([ xX])\] ({ID}) (\S.*)")
 AFTER = re.compile(rf" \(after: ({ID}(?:, {ID})*)\)$")
 
 
-def lines(path):
+def lines(content):
     fence = None
-    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+    for raw in content.splitlines():
         line = raw.rstrip()
         if fence:
             if re.fullmatch(fence, line):
                 fence = None
-        elif match := re.match(r" {0,3}(`{3,}|~{3,})", line):
-            fence = r" {0,3}" + match[1][0] + "{%d,}" % len(match[1])
+        elif match := re.fullmatch(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)", line):
+            marker = match[1] or match[2]
+            fence = rf" {{0,3}}{marker[0]}{{{len(marker)},}}"
         elif line and not re.fullmatch(r"<!--.*?-->", line.lstrip()):
             yield line
+    if fence:
+        raise ValueError("unclosed code fence")
 
 
 def sections(path):
     result = {"Goal": [], "Milestones": []}
+    content = path.read_text(encoding="utf-8-sig")
+    headings = (HEADING.fullmatch(row.rstrip()) for row in content.splitlines())
+    if not any(m and m[1] == "Milestones" for m in headings):
+        return result
     current = None
-    for line in lines(path):
-        if match := re.fullmatch(r" {0,3}##\s+(.+?)(?:\s+#+)?", line):
+    for line in lines(content):
+        if match := HEADING.fullmatch(line):
             name = match[1]
             current = None
             if name in result:
@@ -81,13 +89,15 @@ def check(directory):
     if not re.sub(r"<!--.*?(?:-->|$)", "", goal, flags=re.S).strip():
         raise ValueError("empty Goal")
     ids = check_items(task["Milestones"][0])
-    for line in lines(directory / "ACTIONS.md"):
+    actions = (directory / "ACTIONS.md").read_text(encoding="utf-8-sig")
+    for line in lines(actions):
         line = line.lstrip()
         if re.match(r"-\s*\*\*\s*[🔴🟠🟢⏳]", line):
             raise ValueError("unfinished ACTION")
-        if match := re.match(rf"-\s*\*\*✅\s+{NUMBER}\s+(?:🚧\s+)?\[(M[0-9]+)\]", line):
-            if match[1] not in ids:
-                raise ValueError("unknown milestone in completed ACTION")
+        if re.match(rf"-\s*\*\*✅\s+{NUMBER}\s+", line):
+            for key in re.findall(r"\[(M[0-9]+)\]", line):
+                if key not in ids:
+                    raise ValueError(f"unknown milestone {key} in completed ACTION")
     return "complete"
 
 
