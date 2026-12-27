@@ -33,6 +33,8 @@ if [ ! -d "$dir" ]; then
   exit 1
 fi
 
+python3 "$script_dir/check-milestones.py" "$dir" > /dev/null
+
 if ! "$script_dir/task-status.sh" "$task" >&2; then
   if [ "$force" != "--force" ]; then
     echo "ERROR: dirty or unpushed work above; push it or re-run with --force" >&2
