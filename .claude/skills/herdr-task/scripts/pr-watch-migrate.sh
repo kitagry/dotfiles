@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Finds the hand-written PR watches in tasks' watch.d (they call gh pr / the pulls API) that the common
 # watch.common.d/pr-status.sh now covers, so the same change is not announced twice.
+# pr-status.sh watches a task's worktree branches and PRs whose number is in the task's TASK.md / ACTIONS.md
+# (not every PR of the author), so each line also prints the PR numbers the script polled: make sure each is
+# a worktree branch or written there as owner/repo#N, or it goes unwatched once the script is moved.
 #
 # Usage: pr-watch-migrate.sh [--apply] [task...]
 #   Without --apply it only lists them. With --apply each script moves to <task>/watch.d/_off/ (watch-tick.sh
@@ -17,6 +20,12 @@ apply=0
 tasks=("$@")
 [ ${#tasks[@]} -gt 0 ] || { for d in "$root"/*/; do tasks+=("$(basename "$d")"); done; }
 
+prs_of() { # <script>: " (PR numbers: 12 34)" or nothing
+  local n
+  n=$(grep -oE '(gh +pr +[a-z]+ +|/pulls/|pull_number[=: "]+)[0-9]+' "$1" | grep -oE '[0-9]+$' | sort -un | tr '\n' ' ')
+  [ -z "$n" ] || printf ' (PR numbers: %s- name each in TASK.md/ACTIONS.md as owner/repo#N)' "$n"
+}
+
 for task in "${tasks[@]}"; do
   case "$task" in _* | .*) continue ;; esac
   for f in "$root/$task"/watch.d/*.sh; do
@@ -27,9 +36,9 @@ for task in "${tasks[@]}"; do
     [ -z "$other" ] || kind=mixed
     if [ "$apply" -eq 1 ] && [ "$kind" = pr-only ]; then
       mkdir -p "$root/$task/watch.d/_off" && mv "$f" "$root/$task/watch.d/_off/"
-      echo "moved  $task/$(basename "$f")"
+      echo "moved  $task/$(basename "$f")$(prs_of "$f")"
     else
-      echo "$kind $task/$(basename "$f")"
+      echo "$kind $task/$(basename "$f")$(prs_of "$f")"
     fi
   done
 done

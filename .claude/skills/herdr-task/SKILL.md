@@ -130,7 +130,7 @@ PR のレビューや CI のように「外で変わるもの」を待つとき�
 - 外部 API は**まとめて 1 回**で呼ぶ。PR が 10 本あるなら `gh pr view` を 10 回ではなく GraphQL の alias で 1 クエリにする。30 分ごとでもレート制限を食わない
 - API の取得に失敗 (空の応答) したときは何も出さず、**状態も上書きしない**。次回に差分として拾える
 - スクリプトは冪等に。途中で打ち切られても (60 秒 timeout) 次回やり直せば同じ結果になるよう、状態は最後に一度だけ書く
-- **PR の見張りは watch.d に書かない** (2026-12-24)。`watch.common.d/pr-status.sh` がタスクの worktree の branch の open PR と自分が作った PR を全タスクで見て、draft・reviewDecision・人/bot のレビューとコメントの新着・checks・未解決数・競合・merge queue・merge/close の変化を 1 通で知らせる (初回は記録だけ、通信失敗は何も出さず状態も変えない)。承認済み + 必須 CI 成功 + 未解決 0 + 非 draft + 競合なしになると `READY to merge: ...` の 1 行が出て、open のままなら 1 日 1 回また出る。既にある手書きの PR 見張りは `scripts/pr-watch-migrate.sh` で一覧し (`--apply` で PR だけを見るものを `watch.d/_off/` へ退避。戻せる)、二重に知らせない。下の例は PR 以外 (デプロイ・ログなど) を見る書き方の見本
+- **PR の見張りは watch.d に書かない** (2026-12-24)。`watch.common.d/pr-status.sh` がタスクの worktree の branch の open PR と、TASK.md・ACTIONS.md (見出しに ✅・Done・済み がある節を除く) に URL か `owner/repo#N` で番号がある PR を見て (同じ repo の無関係な自分の PR は見ない。見張ってほしい PR は番号を ACTIONS.md か TASK.md に書く)、draft・reviewDecision・人/bot のレビューとコメントの新着・checks・未解決数・競合・merge queue・merge/close の変化を 1 通で知らせる (初回は記録だけ、通信失敗は何も出さず状態も変えない)。承認済み + 必須 CI 成功 + 未解決 0 + 非 draft + 競合なしになると `READY to merge: ...` の 1 行が出て、open のままなら 1 日 1 回また出る。既にある手書きの PR 見張りは `scripts/pr-watch-migrate.sh` で一覧し (`--apply` で PR だけを見るものを `watch.d/_off/` へ退避。戻せる)、二重に知らせない。下の例は PR 以外 (デプロイ・ログなど) を見る書き方の見本
 - 共通チェック (`watch.common.d/`) は launchd が `/bin/bash` (macOS では 3.2) で起動する watch-tick.sh から走るので、bash 3.2 で動く書き方にする (連想配列・`mapfile` を使わない)
 
 ```bash

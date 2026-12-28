@@ -2,9 +2,11 @@
 # Common watch check (every task, cwd = the task dir): one message when something changes on an open PR of
 # the task. Replaces the hand-written PR watches in watch.d, which kept missing approvals.
 #
-# Watched: open PRs whose head branch is a worktree branch of the task, and open PRs authored by the
-# authenticated user in the task's repos. One GraphQL query per repo (plus one for PRs that left the open
-# list, to see whether they merged or closed).
+# Watched: open PRs that belong to the task: the head branch is a worktree branch of the task, or the PR
+# number is written in the task's TASK.md / ACTIONS.md (a PR URL or owner/repo#N, outside the finished
+# sections: a heading with ✅, Done or 済み; not a bare 済, which is in 決済). Other PRs of the same author in the same repos are NOT watched:
+# they reached every task sharing the repo (2026-12-28).
+# One GraphQL query per repo (plus one for PRs that left the open list, to see whether they merged or closed).
 # Reported: draft, reviewDecision, new reviews and comments (humans and bots separately), checks state,
 # unresolved review threads, merge conflict, merge queue, merged/closed.
 # "READY to merge" is a separate, prominent line when the PR is approved, its required checks pass
@@ -24,7 +26,7 @@ start=$SECONDS
 left=$(gh api rate_limit --jq .resources.graphql.remaining 2> /dev/null || echo 0)
 [ "${left:-0}" -ge 200 ] || exit 0
 
-pairs=$(mktemp); trap 'rm -f "$pairs"' EXIT
+pairs=$(mktemp); nums=$(mktemp); trap 'rm -f "$pairs" "$nums"' EXIT
 add_pair() { # <worktree path>
   local wt="$1" b nwo
   b=$(git -C "$wt" branch --show-current 2> /dev/null) || return 0
@@ -39,19 +41,26 @@ done
 if [ -f "$dir/.adopted" ]; then
   while IFS=$'\t' read -r _ path; do [ -n "$path" ] && add_pair "$path"; done < "$dir/.adopted"
 fi
-[ -s "$pairs" ] || exit 0
+# PRs the task names: "owner/repo<TAB>number".
+for f in "$dir/TASK.md" "$dir/ACTIONS.md"; do
+  [ -f "$f" ] || continue
+  awk '/^#+ /{skip = ($0 ~ /✅|Done|済み/)} !skip' "$f" | {
+    grep -oE 'github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+' || true
+  } | sed -E 's#^github\.com/##; s#/pull/#\t#; s/#/\t/' >> "$nums"
+done
+[ -s "$pairs" ] || [ -s "$nums" ] || exit 0
 
 [ -s "$state_file" ] || { echo '{"prs":{},"repos":[]}' > "$state_file.tmp" && mv "$state_file.tmp" "$state_file"; }
 
 query='query($owner:String!,$name:String!,$after:String){viewer{login}repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}nodes{number title url isDraft author{login __typename}headRefName headRepository{nameWithOwner}reviewDecision mergeable mergeStateStatus isInMergeQueue reviewThreads(first:100){pageInfo{hasNextPage}nodes{isResolved}}latestReviews(first:30){nodes{state author{login}}}reviews(last:30){nodes{id state author{login __typename}}}comments(last:30){nodes{id author{login __typename}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}'
 
 norm='
-  . as $r | ($r.data.viewer.login) as $me
+  . as $r
   | [$r.data.repository.pullRequests.nodes[]
      | .author.login as $pa
-     | select(((.headRefName as $h | $br | index($h)) and ((.headRepository.nameWithOwner // "") | ascii_downcase) == ($nwo | ascii_downcase)) or .author.login == $me)
+     | select(((.headRefName as $h | $br | index($h)) and ((.headRepository.nameWithOwner // "") | ascii_downcase) == ($nwo | ascii_downcase)) or (.number as $n | $nm | index($n)))
      | {key: "\($nwo)#\(.number)", value: {
-         title: (.title[0:60]), url, draft: .isDraft, decision: (.reviewDecision // "NONE"),
+         w: true, title: (.title[0:60]), url, draft: .isDraft, decision: (.reviewDecision // "NONE"),
          merge: .mergeStateStatus, conflict: (.mergeable == "CONFLICTING"), queue: .isInMergeQueue,
          ci: (.commits.nodes[0].commit.statusCheckRollup.state // "NONE"),
          approvers: ([.latestReviews.nodes[] | select(.state == "APPROVED" and (.author.login // "") != $pa) | .author.login] | unique),
@@ -63,10 +72,11 @@ norm='
   | from_entries'
 
 cur='{}' fetched='[]'
-for nwo in $(cut -f1 "$pairs" | sort -u); do
+for nwo in $(cut -f1 "$pairs" "$nums" | sort -uf); do
   [ $((SECONDS - start)) -lt 40 ] || break
   got=0
-  br=$(awk -F'\t' -v n="$nwo" '$1 == n {print $2}' "$pairs" | jq -R . | jq -sc .)
+  br=$(awk -F'\t' -v n="$nwo" 'tolower($1) == tolower(n) {print $2}' "$pairs" | jq -R . | jq -sc .)
+  nm=$(awk -F'\t' -v n="$nwo" 'tolower($1) == tolower(n) {print $2}' "$nums" | jq -R 'tonumber' | jq -sc .)
   after=''
   for _page in 1 2 3 4; do
     if [ -n "$after" ]; then
@@ -74,7 +84,7 @@ for nwo in $(cut -f1 "$pairs" | sort -u); do
     else
       resp=$(gh api graphql -f query="$query" -f owner="${nwo%%/*}" -f name="${nwo#*/}" 2> /dev/null) || break
     fi
-    part=$(jq -c --arg nwo "$nwo" --argjson br "$br" "$norm" <<< "$resp" 2> /dev/null) || break
+    part=$(jq -c --arg nwo "$nwo" --argjson br "$br" --argjson nm "$nm" "$norm" <<< "$resp" 2> /dev/null) || break
     [ -n "$part" ] || break
     cur=$(jq -c -s '.[0] + .[1]' <(echo "$cur") <(echo "$part"))
     got=1
@@ -88,7 +98,7 @@ done
 # PRs we knew as open that are no longer listed: ask whether they merged or closed.
 goneinfo='{}'
 gone=$(jq -r --argjson cur "$cur" --argjson f "$fetched" '
-  .prs | keys[] | select((split("#")[0] as $r | $f | index($r)) and ($cur[.] | not))' "$state_file")
+  .prs | to_entries[] | select(.value.w == true) | .key | select((split("#")[0] as $r | $f | index($r)) and ($cur[.] | not))' "$state_file")
 if [ -n "$gone" ] && [ $((SECONDS - start)) -lt 45 ]; then
   for nwo in $(printf '%s\n' "$gone" | sed 's/#.*//' | sort -u); do
     aliases=$(printf '%s\n' "$gone" | awk -F'#' -v n="$nwo" '$1 == n {printf "p%s: pullRequest(number:%s){state} ", $2, $2}')
@@ -126,8 +136,8 @@ result=$(jq -c --argjson cur "$cur" --argjson f "$fetched" --argjson gi "$gonein
           | {k: $k, n: ($n + {ready: $rd, notice: (if $rd then ($o.notice // null) else null end)}), m: $m,
              r: ($rd and (($o.ready // false | not) or $o.notice != $today))}
         end)) as $rows
-  | ($old | to_entries | map(select(.key as $k | ($cur[$k] | not) and (($gi[$k] // "") | IN("MERGED","CLOSED") | not))) | from_entries) as $carried
-  | ($old | to_entries | map(select(.key as $k | ($cur[$k] | not) and ($gi[$k] | IN("MERGED","CLOSED"))))) as $ended
+  | ($old | to_entries | map(select(.value.w == true and (.key as $k | ($cur[$k] | not) and (($gi[$k] // "") | IN("MERGED","CLOSED") | not)))) | from_entries) as $carried
+  | ($old | to_entries | map(select(.value.w == true and (.key as $k | ($cur[$k] | not) and ($gi[$k] | IN("MERGED","CLOSED")))))) as $ended
   | {repos: (($seen + $f) | unique), prs: ($carried + ($rows | map({key: .k, value: (.n + (if .r then {notice: $today} else {} end))}) | from_entries)),
      msgs: ((($rows | map(select(.r)) | map("READY to merge: \(.k) \(.n.title) (\(.n.url)) is approved, checks pass, no unresolved threads"))
             + ($rows | map(select((.m | length) > 0) | "\(.k) \(.n.title) (\(.n.url)): " + (.m | join("; "))))
