@@ -30,9 +30,9 @@ n,branch,author=sys.argv[1:4]
 o=dict(a.split('=',1) for a in sys.argv[4:])
 def who(x): return {"login":x,"__typename":"Bot" if x.endswith("-bot") else "User"}
 node={"number":int(n),"title":"t"+n,"url":"https://github.com/o/r/pull/"+n,"isDraft":o.get("draft")=="1",
- "author":who(author),"headRefName":branch,"headRepository":{"nameWithOwner":o.get("head","O/R")},
+ "author":who(author),"headRefName":branch,"headRefOid":"HEAD1","headRepository":{"nameWithOwner":o.get("head","O/R")},
  "reviewDecision":o.get("decision") or None,
- "latestReviews":{"nodes":[{"state":x.split(":")[1],"author":{"login":x.split(":")[0]}} for x in filter(None,o.get("latest","").split(","))]},"mergeable":o.get("mergeable","MERGEABLE"),"mergeStateStatus":o.get("merge","BLOCKED"),
+ "latestReviews":{"nodes":[{"state":x.split(":")[1].split("@")[0],"commit":{"oid":(x.split("@")[1] if "@" in x else "HEAD1")},"author":{"login":x.split(":")[0]}} for x in filter(None,o.get("latest","").split(","))]},"mergeable":o.get("mergeable","MERGEABLE"),"mergeStateStatus":o.get("merge","BLOCKED"),
  "isInMergeQueue":o.get("queue")=="1",
  "reviewThreads":{"pageInfo":{"hasNextPage":o.get("threadsmore")=="1"},"nodes":[{"isResolved":False}]*int(o.get("unresolved","0"))+[{"isResolved":True}]},
  "reviews":{"nodes":[{"id":"R"+x.split(":")[0],"state":x.split(":")[2],"author":who(x.split(":")[1])} for x in filter(None,o.get("reviews","").split(","))]},
@@ -145,4 +145,17 @@ serve r "$(pr 3 mine me decision=APPROVED mergeable=UNKNOWN merge=UNKNOWN ci=SUC
 out=$(run 2026-12-31); [[ "$out" != *"READY"* ]]; check "UNKNOWN keeps READY (silent)" $?
 serve r "$(pr 3 mine me decision=APPROVED merge=CLEAN ci=SUCCESS)"
 out=$(run 2026-12-31); [[ "$out" != *"READY"* ]]; check "back from UNKNOWN does not repeat READY" $?
+# An approval on an older commit does not make the PR READY; it is reported as such.
+rm -f "$tmp/task/ws/pr-status.json" "$FAKE/r.p2.json"
+serve r "$(pr 3 mine me merge=CLEAN ci=SUCCESS)"; run 2026-12-31 > /dev/null
+serve r "$(pr 3 mine me merge=CLEAN ci=SUCCESS latest=bot-bot:APPROVED@OLD1)"
+out=$(run 2026-12-31); [[ "$out" == *"older commit by bot-bot"* && "$out" != *"READY"* ]]; check "an approval only on an older commit is reported and is not READY" $?
+[ -z "$(run 2026-12-31)" ]; check "the stale approval is reported once" $?
+serve r "$(pr 3 mine me merge=CLEAN ci=SUCCESS latest=bot-bot:APPROVED@OLD1,alice:APPROVED)"
+out=$(run 2026-12-31); [[ "$out" == *"READY"* && "$out" == *"approvals by alice"* ]]; check "an approval on the current head makes it READY" $?
+# reviewDecision=APPROVED with only an older-commit approval: still READY (GitHub says so), but the line says so.
+rm -f "$tmp/task/ws/pr-status.json" "$FAKE/r.p2.json"
+serve r "$(pr 3 mine me merge=CLEAN ci=SUCCESS)"; run 2026-12-31 > /dev/null
+serve r "$(pr 3 mine me decision=APPROVED merge=CLEAN ci=SUCCESS latest=bot-bot:APPROVED@OLD1)"
+out=$(run 2026-12-31); [[ "$out" == *"READY"* && "$out" == *"older commit by bot-bot"* ]]; check "READY from reviewDecision alone is marked as an older-commit approval" $?
 exit "$fails"
