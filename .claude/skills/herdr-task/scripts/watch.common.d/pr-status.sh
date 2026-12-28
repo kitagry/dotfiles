@@ -14,6 +14,8 @@
 # is not queued; it is repeated once a day while the PR stays open.
 # A repo is only recorded the first time it is fetched successfully (no "opened" noise, also when an earlier
 # query failed). A failed query changes nothing and prints nothing.
+# GitHub answers mergeable=UNKNOWN while it recomputes; that keeps the previous conflict flag and mergeStateStatus (it
+# used to count as "conflict resolved", then "merge conflict" on the next tick, and drop READY, then repeat it).
 # State: $WATCH_STATE_DIR/pr-status.json. bash 3.2 (launchd starts /bin/bash).
 set -uo pipefail
 
@@ -61,7 +63,7 @@ norm='
      | select(((.headRefName as $h | $br | index($h)) and ((.headRepository.nameWithOwner // "") | ascii_downcase) == ($nwo | ascii_downcase)) or (.number as $n | $nm | index($n)))
      | {key: "\($nwo)#\(.number)", value: {
          w: true, title: (.title[0:60]), url, draft: .isDraft, decision: (.reviewDecision // "NONE"),
-         merge: .mergeStateStatus, conflict: (.mergeable == "CONFLICTING"), queue: .isInMergeQueue,
+         merge: .mergeStateStatus, conflict: (.mergeable == "CONFLICTING"), unknown: (.mergeable == "UNKNOWN"), queue: .isInMergeQueue,
          ci: (.commits.nodes[0].commit.statusCheckRollup.state // "NONE"),
          approvers: ([.latestReviews.nodes[] | select(.state == "APPROVED" and (.author.login // "") != $pa) | .author.login] | unique),
          changes_requested: ([.latestReviews.nodes[] | select(.state == "CHANGES_REQUESTED")] | length > 0),
@@ -117,7 +119,8 @@ result=$(jq -c --argjson cur "$cur" --argjson f "$fetched" --argjson gi "$gonein
   def who: map(if .bot then "\(.who)(bot)" else .who end) | join(", ");
   .prs as $old | (.repos // []) as $seen
   | ($cur | to_entries | map(
-      .key as $k | .value as $n | ($old[$k]) as $o
+      .key as $k | .value as $n0 | ($old[$k]) as $o
+      | ($n0 | if .unknown and $o != null then .conflict = $o.conflict | .merge = $o.merge else . end) as $n
       | if $o == null then {k: $k, n: ($n + {ready: ready($n), notice: null}), m: (if (($k | split("#")[0]) as $r | $seen | index($r)) then ["opened"] else [] end), r: false}
         else
           ([ (if $o.draft != $n.draft then (if $n.draft then "back to draft" else "ready for review" end) else empty end),
