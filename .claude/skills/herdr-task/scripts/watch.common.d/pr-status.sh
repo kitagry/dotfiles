@@ -16,6 +16,9 @@
 # query failed). A failed query changes nothing and prints nothing.
 # GitHub answers mergeable=UNKNOWN while it recomputes; that keeps the previous conflict flag and mergeStateStatus (it
 # used to count as "conflict resolved", then "merge conflict" on the next tick, and drop READY, then repeat it).
+# An approval counts only when it was given on the current head commit (latestReviews.commit vs headRefOid); one on
+# an older commit is reported once as "approved only at an older commit" and does not make the PR READY (unless
+# GitHub itself says reviewDecision=APPROVED).
 # State: $WATCH_STATE_DIR/pr-status.json. bash 3.2 (launchd starts /bin/bash).
 set -uo pipefail
 
@@ -54,18 +57,19 @@ done
 
 [ -s "$state_file" ] || { echo '{"prs":{},"repos":[]}' > "$state_file.tmp" && mv "$state_file.tmp" "$state_file"; }
 
-query='query($owner:String!,$name:String!,$after:String){viewer{login}repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}nodes{number title url isDraft author{login __typename}headRefName headRepository{nameWithOwner}reviewDecision mergeable mergeStateStatus isInMergeQueue reviewThreads(first:100){pageInfo{hasNextPage}nodes{isResolved}}latestReviews(first:30){nodes{state author{login}}}reviews(last:30){nodes{id state author{login __typename}}}comments(last:30){nodes{id author{login __typename}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}'
+query='query($owner:String!,$name:String!,$after:String){viewer{login}repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}nodes{number title url isDraft author{login __typename}headRefName headRefOid headRepository{nameWithOwner}reviewDecision mergeable mergeStateStatus isInMergeQueue reviewThreads(first:100){pageInfo{hasNextPage}nodes{isResolved}}latestReviews(first:30){nodes{state author{login} commit{oid}}}reviews(last:30){nodes{id state author{login __typename}}}comments(last:30){nodes{id author{login __typename}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}'
 
 norm='
   . as $r
   | [$r.data.repository.pullRequests.nodes[]
-     | .author.login as $pa
+     | .author.login as $pa | .headRefOid as $head
      | select(((.headRefName as $h | $br | index($h)) and ((.headRepository.nameWithOwner // "") | ascii_downcase) == ($nwo | ascii_downcase)) or (.number as $n | $nm | index($n)))
      | {key: "\($nwo)#\(.number)", value: {
          w: true, title: (.title[0:60]), url, draft: .isDraft, decision: (.reviewDecision // "NONE"),
          merge: .mergeStateStatus, conflict: (.mergeable == "CONFLICTING"), unknown: (.mergeable == "UNKNOWN"), queue: .isInMergeQueue,
          ci: (.commits.nodes[0].commit.statusCheckRollup.state // "NONE"),
-         approvers: ([.latestReviews.nodes[] | select(.state == "APPROVED" and (.author.login // "") != $pa) | .author.login] | unique),
+         approvers: ([.latestReviews.nodes[] | select(.state == "APPROVED" and (.author.login // "") != $pa and (.commit == null or .commit.oid == $head)) | .author.login] | unique),
+         stale: ([.latestReviews.nodes[] | select(.state == "APPROVED" and (.author.login // "") != $pa and (.commit != null and .commit.oid != $head)) | .author.login] | unique),
          changes_requested: ([.latestReviews.nodes[] | select(.state == "CHANGES_REQUESTED")] | length > 0),
          more: (.reviewThreads.pageInfo.hasNextPage // false),
          unresolved: ([.reviewThreads.nodes[] | select(.isResolved | not)] | length),
@@ -125,6 +129,7 @@ result=$(jq -c --argjson cur "$cur" --argjson f "$fetched" --argjson gi "$gonein
         else
           ([ (if $o.draft != $n.draft then (if $n.draft then "back to draft" else "ready for review" end) else empty end),
              (if ($o.approvers // []) != ($n.approvers // []) then "approvals by " + (($n.approvers // []) | if length == 0 then "nobody" else join(", ") end) else empty end),
+             (if $o.stale != null and $o.stale != ($n.stale // []) and (($n.stale // []) | length) > 0 and (($n.approvers // []) | length) == 0 then "approved only at an older commit by " + (($n.stale // []) | join(", ")) + ", not the current head (needs a new approval or the self-check)" else empty end),
              (if $o.decision != $n.decision then "review decision \($o.decision)->\($n.decision)" else empty end),
              (($n.rev | map(select(.id as $i | ($o.rev | map(.id) | index($i)) | not))) as $nr
                 | if ($nr | length) > 0 then "new review: " + ($nr | map(if .bot then "\(.who)(bot) \(.state)" else "\(.who) \(.state)" end) | join(", ")) else empty end),
@@ -142,7 +147,7 @@ result=$(jq -c --argjson cur "$cur" --argjson f "$fetched" --argjson gi "$gonein
   | ($old | to_entries | map(select(.value.w == true and (.key as $k | ($cur[$k] | not) and (($gi[$k] // "") | IN("MERGED","CLOSED") | not)))) | from_entries) as $carried
   | ($old | to_entries | map(select(.value.w == true and (.key as $k | ($cur[$k] | not) and ($gi[$k] | IN("MERGED","CLOSED")))))) as $ended
   | {repos: (($seen + $f) | unique), prs: ($carried + ($rows | map({key: .k, value: (.n + (if .r then {notice: $today} else {} end))}) | from_entries)),
-     msgs: ((($rows | map(select(.r)) | map("READY to merge: \(.k) \(.n.title) (\(.n.url)) is approved, checks pass, no unresolved threads"))
+     msgs: ((($rows | map(select(.r)) | map("READY to merge: \(.k) \(.n.title) (\(.n.url)) is approved, checks pass, no unresolved threads" + (if ((.n.approvers // []) | length) == 0 and ((.n.stale // []) | length) > 0 then " (NOTE: GitHub counts it as approved, but the approval was given at an older commit by " + (.n.stale | join(", ")) + ", not the current head; do the self-check on the later diff)" else "" end)))
             + ($rows | map(select((.m | length) > 0) | "\(.k) \(.n.title) (\(.n.url)): " + (.m | join("; "))))
             + ($ended | map("\(.key) \(.value.title): \(($gi[.key] | ascii_downcase))")))
            )}' "$state_file" 2> /dev/null) || exit 0
