@@ -129,4 +129,20 @@ MORE=true serve r "$(pr 4 x bob)"
 serve r "$(pr 3 mine me decision=APPROVED merge=UNSTABLE ci=FAILURE)"; mv "$FAKE/r.json" "$FAKE/r.p2.json"
 MORE=true serve r "$(pr 4 x bob)"
 out=$(run 2026-12-29); [[ "$out" == *"#3"* && "$out" == *"FAILURE"* && "$out" != *"closed"* && "$out" != *"merged"* ]]; check "a watched PR on the second page of open PRs is read, not treated as gone" $?
+# mergeable=UNKNOWN (GitHub is recomputing) keeps the previous conflict flag instead of flapping.
+rm -f "$tmp/task/ws/pr-status.json" "$FAKE/r.p2.json"
+serve r "$(pr 3 mine me mergeable=CONFLICTING merge=DIRTY)"; run 2026-12-30 > /dev/null
+serve r "$(pr 3 mine me mergeable=UNKNOWN merge=UNKNOWN)"
+out=$(run 2026-12-30); [[ "$out" != *"conflict"* ]]; check "UNKNOWN right after CONFLICTING is not 'conflict resolved'" $?
+serve r "$(pr 3 mine me mergeable=CONFLICTING merge=DIRTY)"
+out=$(run 2026-12-30); [[ "$out" != *"conflict"* ]]; check "CONFLICTING again after UNKNOWN is not a new 'merge conflict'" $?
+serve r "$(pr 3 mine me mergeable=MERGEABLE merge=CLEAN)"
+out=$(run 2026-12-30); [[ "$out" == *"conflict resolved"* ]]; check "a real resolution is still reported" $?
+# An approved, clean PR that blinks to UNKNOWN keeps its READY state (no second READY line).
+serve r "$(pr 3 mine me decision=APPROVED merge=CLEAN ci=SUCCESS)"
+out=$(run 2026-12-31); [[ "$out" == *"READY"* ]]; check "READY is announced once for an approved clean PR" $?
+serve r "$(pr 3 mine me decision=APPROVED mergeable=UNKNOWN merge=UNKNOWN ci=SUCCESS)"
+out=$(run 2026-12-31); [[ "$out" != *"READY"* ]]; check "UNKNOWN keeps READY (silent)" $?
+serve r "$(pr 3 mine me decision=APPROVED merge=CLEAN ci=SUCCESS)"
+out=$(run 2026-12-31); [[ "$out" != *"READY"* ]]; check "back from UNKNOWN does not repeat READY" $?
 exit "$fails"
