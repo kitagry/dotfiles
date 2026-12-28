@@ -48,6 +48,7 @@ serve() {
 git init -q -b main "$tmp/repo"; git -C "$tmp/repo" commit -q --allow-empty -m a
 git -C "$tmp/repo" remote add origin https://github.com/o/r.git
 git -C "$tmp/repo" worktree add -q -b feat "$tmp/task/wt1"
+printf "# tk\n- PR o/r#3 is ours\n" > "$tmp/task/TASK.md"
 run() { (cd "$tmp/task" && HERDR_TASK=tk HERDR_TASK_DIR="$tmp/task" WATCH_STATE_DIR="$tmp/task/ws" PR_STATUS_NOW="${1:-2026-12-24}" bash "$check_sh"); }
 
 touch "$FAKE/fail"
@@ -58,6 +59,28 @@ serve r "$(pr 1 feat me)" "$(pr 2 other bob)" "$(pr 3 mine me)"
 
 serve r "$(pr 1 feat me)" "$(pr 2 feat bob head=fork/r)" "$(pr 3 mine me)"
 [ -z "$(run)" ]; check "a fork PR that reuses a worktree branch name is not watched" $?
+
+# The author's other PRs in the repo are not the task's: only a worktree branch or a number in TASK.md / ACTIONS.md counts.
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)" "$(pr 9 old me)"
+[ -z "$(run)" ]; check "an unrelated PR by the same author is ignored" $?
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)" "$(pr 9 old me decision=APPROVED merge=CLEAN ci=SUCCESS)"
+[ -z "$(run)" ]; check "an unrelated approved PR by the same author does not notify" $?
+printf "## 🟠 今週\n- **🟠 1 check https://github.com/o/r/pull/9 please**\n## ✅ 済み\n- **✅ 2 o/r#8 merged**\n" > "$tmp/task/ACTIONS.md"
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)" "$(pr 8 done me)" "$(pr 9 old me)"
+out=$(run); [[ "$out" == *"#9"* && "$out" == *"opened"* && "$out" != *"#8"* ]]; check "a PR newly named in ACTIONS.md is picked up as opened; one under the finished heading is not" $?
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)" "$(pr 8 done me decision=APPROVED merge=CLEAN ci=SUCCESS)" "$(pr 9 old me decision=APPROVED merge=CLEAN ci=SUCCESS)"
+out=$(run); [[ "$out" == *"#9"* && "$out" == *"READY"* && "$out" != *"#8"* ]]; check "a named PR is then tracked like any other (READY)" $?
+printf "## 決済 の変更\n- o/r#9\n" > "$tmp/task/ACTIONS.md"
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)" "$(pr 9 old me decision=APPROVED merge=CLEAN ci=FAILURE)"
+out=$(run); [[ "$out" == *"#9"* && "$out" == *"checks"* ]]; check "a heading containing 決済 is not treated as a finished section" $?
+rm -f "$tmp/task/ACTIONS.md"
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)"; run > /dev/null
+
+# State from before the scope change (entries without "w") is dropped quietly, not reported as merged later.
+jq '.prs["o/r#77"] = {title:"old",url:"u",draft:false,decision:"NONE",merge:"CLEAN",conflict:false,queue:false,ci:"NONE",approvers:[],changes_requested:false,more:false,unresolved:0,rev:[],com:[]}' "$tmp/task/ws/pr-status.json" > "$tmp/st" && mv "$tmp/st" "$tmp/task/ws/pr-status.json"
+echo '{"data":{"repository":{"p77":{"state":"MERGED"}}}}' > "$FAKE/gone.json"
+serve r "$(pr 1 feat me)" "$(pr 3 mine me)"
+[ -z "$(run)" ] && ! jq -e '.prs["o/r#77"]' "$tmp/task/ws/pr-status.json" > /dev/null; check "an old unscoped entry is pruned without a merged message" $?
 
 serve r "$(pr 1 feat me decision=APPROVED merge=CLEAN ci=SUCCESS)" "$(pr 2 other bob)" "$(pr 3 mine me)"
 out=$(run)
